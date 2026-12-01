@@ -13,6 +13,7 @@ import {
   Clock,
   CodeXml,
   Copy,
+  CreditCard,
   Eye,
   EyeOff,
   FileText,
@@ -29,6 +30,8 @@ import {
   Pencil,
   Play,
   Plus,
+  Receipt,
+  RefreshCw,
   Route,
   Search,
   ShieldCheck,
@@ -39,6 +42,7 @@ import {
   User,
   UserRoundCheck,
   Users,
+  Wallet,
   X,
 } from "lucide-react-native";
 import { View } from "react-native";
@@ -86,7 +90,11 @@ export type AppIconName =
   | "monitor-code"
   | "user-round-check"
   | "laptop-minimal"
-  | "route";
+  | "route"
+  | "wallet"
+  | "credit-card"
+  | "receipt"
+  | "refresh";
 
 interface AppIconProps {
   name: AppIconName;
@@ -206,6 +214,14 @@ export default function AppIcon({
       return (
         <MoreVertical size={size} color={color} strokeWidth={strokeWidth} />
       );
+    case "wallet":
+      return <Wallet size={size} color={color} strokeWidth={strokeWidth} />;
+    case "credit-card":
+      return <CreditCard size={size} color={color} strokeWidth={strokeWidth} />;
+    case "receipt":
+      return <Receipt size={size} color={color} strokeWidth={strokeWidth} />;
+    case "refresh":
+      return <RefreshCw size={size} color={color} strokeWidth={strokeWidth} />;
     case "monitor-code":
       return (
         <View

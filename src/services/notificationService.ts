@@ -543,3 +543,144 @@ export async function notifyPermissionDecided(
     );
   }
 }
+
+function formatRupiahSimple(amount: number): string {
+  const safe = Number.isFinite(amount) ? Math.round(amount) : 0;
+  return `Rp ${Math.abs(safe)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ".")}`;
+}
+
+/**
+ * SRS-024 Trigger 1: Notifikasi saat tagihan denda keterlambatan baru dibuat (`fine_created`).
+ */
+export async function notifyFineCreated(params: {
+  fineId: string;
+  studentId: string;
+  sessionId: string;
+  mataKuliah: string;
+  nomorPraktikum: number;
+  namaPraktikum?: string;
+  lateMinutes: number;
+  nominal: number;
+}): Promise<void> {
+  try {
+    const {
+      fineId,
+      studentId,
+      sessionId,
+      mataKuliah,
+      nomorPraktikum,
+      namaPraktikum,
+      lateMinutes,
+      nominal,
+    } = params;
+    if (!studentId) return;
+
+    const sesiLabel = namaPraktikum
+      ? `Pertemuan ${nomorPraktikum} (${namaPraktikum})`
+      : `Pertemuan ${nomorPraktikum}`;
+    const title = "Tagihan Denda Keterlambatan";
+    const body = `Anda tercatat terlambat ${lateMinutes} menit pada ${mataKuliah} - ${sesiLabel}. Tagihan denda sebesar ${formatRupiahSimple(nominal)} telah diterbitkan.`;
+
+    const notificationId = await sendNotificationToUser(
+      studentId,
+      title,
+      body,
+      "fine_created",
+      {
+        fineId,
+        sessionId,
+        nominal,
+        type: "fine_created",
+      },
+      "praktikan",
+    );
+
+    try {
+      const uSnap = await getDoc(doc(db, "users", studentId));
+      if (uSnap.exists()) {
+        const uData = uSnap.data() as Record<string, unknown>;
+        const fcmToken =
+          typeof uData.fcmToken === "string" ? uData.fcmToken : null;
+        if (fcmToken) {
+          await sendFCMv1Push(fcmToken, title, body, {
+            notificationId: notificationId ?? "",
+            fineId,
+            sessionId,
+            type: "fine_created",
+          });
+        }
+      }
+    } catch (fcmErr) {
+      console.warn("[NotificationService] Error sending FCM for fine_created:", fcmErr);
+    }
+  } catch (err) {
+    console.warn("[NotificationService] Gagal mengirim notifikasi denda baru:", err);
+  }
+}
+
+/**
+ * SRS-024 Trigger 2 & 3: Notifikasi hasil pembayaran denda (`payment_success` / `payment_failed`).
+ * Digunakan untuk notifikasi lanjutan (misal saat pembayaran masih pending / butuh penyelesaian).
+ */
+export async function notifyPaymentFollowUp(params: {
+  studentId: string;
+  orderId: string;
+  fineId: string;
+  mataKuliah: string;
+  nominal: number;
+  type: "payment_success" | "payment_failed";
+  customBody?: string;
+}): Promise<void> {
+  try {
+    const { studentId, orderId, fineId, mataKuliah, nominal, type, customBody } =
+      params;
+    if (!studentId) return;
+
+    const isSuccess = type === "payment_success";
+    const title = isSuccess
+      ? "Pembayaran Denda Berhasil"
+      : "Pembayaran Denda Belum Selesai";
+    const body =
+      customBody ||
+      (isSuccess
+        ? `Pembayaran denda ${mataKuliah} sebesar ${formatRupiahSimple(nominal)} berhasil terverifikasi.`
+        : `Pembayaran denda ${mataKuliah} sebesar ${formatRupiahSimple(nominal)} belum berhasil atau membutuhkan penyelesaian lebih lanjut.`);
+
+    const notificationId = await sendNotificationToUser(
+      studentId,
+      title,
+      body,
+      type,
+      {
+        orderId,
+        fineId,
+        nominal,
+        type,
+      },
+      "praktikan",
+    );
+
+    try {
+      const uSnap = await getDoc(doc(db, "users", studentId));
+      if (uSnap.exists()) {
+        const uData = uSnap.data() as Record<string, unknown>;
+        const fcmToken =
+          typeof uData.fcmToken === "string" ? uData.fcmToken : null;
+        if (fcmToken) {
+          await sendFCMv1Push(fcmToken, title, body, {
+            notificationId: notificationId ?? "",
+            orderId,
+            fineId,
+            type,
+          });
+        }
+      }
+    } catch (fcmErr) {
+      console.warn(`[NotificationService] Error sending FCM for ${type}:`, fcmErr);
+    }
+  } catch (err) {
+    console.warn("[NotificationService] Gagal mengirim notifikasi pembayaran:", err);
+  }
+}

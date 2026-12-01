@@ -54,6 +54,30 @@ function getNotificationStyle(type: NotificationType): {
         iconColor: COLORS.primary,
         bgColor: COLORS.primarySoft,
       };
+    case "fine_created":
+      return {
+        iconName: "alert",
+        iconColor: COLORS.warningText,
+        bgColor: COLORS.warningBg,
+      };
+    case "payment_reminder":
+      return {
+        iconName: "clock",
+        iconColor: COLORS.warningText,
+        bgColor: COLORS.warningBg,
+      };
+    case "payment_success":
+      return {
+        iconName: "check",
+        iconColor: COLORS.primary,
+        bgColor: COLORS.primarySoft,
+      };
+    case "payment_failed":
+      return {
+        iconName: "alert",
+        iconColor: COLORS.dangerText,
+        bgColor: COLORS.dangerBg,
+      };
     default:
       return {
         iconName: "bell",
@@ -117,6 +141,24 @@ export default function NotificationModal({
         router.push("/praktikan/izin" as any);
       } else if (userRole === "asisten" && item.data?.permissionId) {
         router.push(`/asisten/izin/${item.data.permissionId}` as any);
+      }
+    } else if (
+      item.type === "fine_created" ||
+      item.type === "payment_reminder" ||
+      item.type === "payment_failed"
+    ) {
+      if (userRole === "praktikan") {
+        router.push({
+          pathname: "/praktikan/denda",
+          params: { tab: "tagihan" },
+        } as any);
+      }
+    } else if (item.type === "payment_success") {
+      if (userRole === "praktikan") {
+        router.push({
+          pathname: "/praktikan/denda",
+          params: { tab: "riwayat" },
+        } as any);
       }
     }
   };

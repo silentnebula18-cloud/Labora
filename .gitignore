@@ -32,6 +32,7 @@ yarn-error.*
 
 # local env files
 .env*.local
+backend/payment-server/.env
 service-account*.json
 *-adminsdk-*.json
 
