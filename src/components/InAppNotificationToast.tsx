@@ -42,6 +42,30 @@ function getIconConfig(type: NotificationType): {
         color: COLORS.primary,
         bg: COLORS.primarySoft,
       };
+    case "fine_created":
+      return {
+        name: "alert",
+        color: COLORS.warningText,
+        bg: COLORS.warningBg,
+      };
+    case "payment_reminder":
+      return {
+        name: "clock",
+        color: COLORS.warningText,
+        bg: COLORS.warningBg,
+      };
+    case "payment_success":
+      return {
+        name: "check",
+        color: COLORS.primary,
+        bg: COLORS.primarySoft,
+      };
+    case "payment_failed":
+      return {
+        name: "alert",
+        color: COLORS.dangerText,
+        bg: COLORS.dangerBg,
+      };
     default:
       return {
         name: "info",

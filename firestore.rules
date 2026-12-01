@@ -391,14 +391,16 @@ service cloud.firestore {
         && (
           !changedAny(['status'])
           || (
-            request.resource.data.status == 'open'
+            resource.data.status == 'scheduled'
+            && request.resource.data.status == 'open'
             && request.resource.data.openedBy == currentUid()
             && request.resource.data.openedAt == request.time
             && request.resource.data.closedAt == null
             && request.resource.data.closedBy == null
           )
           || (
-            request.resource.data.status == 'closed'
+            resource.data.status == 'open'
+            && request.resource.data.status == 'closed'
             && (request.resource.data.closedBy == currentUid()
                 || request.resource.data.closedBy == 'system')
             && request.resource.data.closedAt == request.time

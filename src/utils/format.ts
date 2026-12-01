@@ -99,3 +99,16 @@ export function formatTanggalWaktu(
   if (!d) return "—";
   return `${formatTanggal(d)} · ${formatJam(d)}`;
 }
+
+/** "Rp 10.000" */
+export function formatRupiah(amount: number | null | undefined): string {
+  const safe =
+    typeof amount === "number" && Number.isFinite(amount)
+      ? Math.round(amount)
+      : 0;
+  const prefix = safe < 0 ? "-Rp " : "Rp ";
+  const formatted = Math.abs(safe)
+    .toString()
+    .replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `${prefix}${formatted}`;
+}

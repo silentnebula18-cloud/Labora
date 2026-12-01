@@ -21,6 +21,7 @@ export interface SessionData {
   enrolledCount: number;
   hadirCount: number;
   asistenNama?: string;
+  gracePeriodMinutes?: number;
 }
 
 export interface ConfirmationBottomSheetProps {
@@ -96,11 +97,7 @@ export default function ConfirmationBottomSheet({
                 onPress={onConfirm}
               >
                 <Text style={styles.actionBtnText}>
-                  {isBuka
-                    ? sessionData.status === "closed"
-                      ? "Buka Kembali"
-                      : "Buka Sesi"
-                    : "Ya, Tutup Sesi"}
+                  {isBuka ? "Ya, Buka Sesi" : "Ya, Tutup Sesi"}
                 </Text>
               </Pressable>
             </View>
@@ -144,21 +141,17 @@ export default function ConfirmationBottomSheet({
 
           <Text style={styles.title}>
             {isBuka
-              ? sessionData.status === "closed"
-                ? "Buka Kembali Sesi Praktikum"
-                : "Buka Sesi Praktikum"
+              ? "Buka Sesi Praktikum"
               : isTutup
-                ? "Tutup Sesi Praktikum"
+                ? "Yakin Tutup Sesi Praktikum?"
                 : "Rincian Sesi Praktikum"}
           </Text>
 
           <Text style={styles.subtitle}>
             {isBuka
-              ? sessionData.status === "closed"
-                ? "Sesi akan diaktifkan kembali selama rentang jam jadwal masih berlangsung."
-                : "Praktikan dapat melakukan presensi dengan kode sesi setelah sesi dibuka."
+              ? "Praktikan dapat melakukan presensi menggunakan kode sesi setelah Anda membuka sesi ini."
               : isTutup
-                ? "Tinjau ringkasan kehadiran sebelum menutup sesi praktikum."
+                ? "Tinjau ringkasan kehadiran di bawah ini sebelum mengakhiri sesi praktikum."
                 : "Informasi jadwal dan ringkasan kehadiran sesi praktikum."}
           </Text>
         </View>
@@ -257,6 +250,34 @@ export default function ConfirmationBottomSheet({
                 Tingkat kehadiran: {attendanceRate}%
               </Text>
             </View>
+          </View>
+        )}
+
+        {/* Catatan Aturan Sesi 1x Buka & Tutup */}
+        {isBuka && (
+          <View style={styles.noticeBoxInfo}>
+            <AppIcon name="info" size={15} color={COLORS.primary} />
+            <Text style={styles.noticeTextInfo}>
+              Sesi praktikum hanya dapat dibuka dan ditutup{" "}
+              <Text style={styles.noticeBold}>satu kali</Text>. Batas toleransi
+              keterlambatan
+              {typeof sessionData.gracePeriodMinutes === "number"
+                ? ` (${sessionData.gracePeriodMinutes} menit)`
+                : ""}{" "}
+              akan dihitung mulai saat Anda membuka sesi ini.
+            </Text>
+          </View>
+        )}
+
+        {isTutup && (
+          <View style={styles.noticeBoxDanger}>
+            <AppIcon name="alert" size={15} color={COLORS.dangerText} />
+            <Text style={styles.noticeTextDanger}>
+              <Text style={styles.noticeBold}>Perhatian: </Text>
+              Sesi yang telah ditutup{" "}
+              <Text style={styles.noticeBold}>tidak dapat dibuka kembali</Text>{" "}
+              dan praktikan tidak dapat lagi melakukan presensi pada sesi ini.
+            </Text>
           </View>
         )}
       </ScrollView>
@@ -382,6 +403,43 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
     color: COLORS.primary,
+  },
+  noticeBoxInfo: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    backgroundColor: COLORS.primarySurface,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+    borderRadius: RADIUS.md,
+    padding: 12,
+    marginBottom: 8,
+  },
+  noticeTextInfo: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
+    color: COLORS.textPrimary,
+  },
+  noticeBoxDanger: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 8,
+    backgroundColor: COLORS.dangerBg,
+    borderWidth: 1,
+    borderColor: COLORS.dangerBorder,
+    borderRadius: RADIUS.md,
+    padding: 12,
+    marginBottom: 8,
+  },
+  noticeTextDanger: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
+    color: COLORS.dangerDark,
+  },
+  noticeBold: {
+    fontWeight: "700",
   },
   footer: {
     paddingHorizontal: 22,

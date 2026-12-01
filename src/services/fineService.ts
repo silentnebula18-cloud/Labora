@@ -6,6 +6,7 @@ import {
 
 import { db } from "../lib/firebase";
 import type { FineRecord, FineStatus } from "../types";
+import { notifyFineCreated } from "./notificationService";
 import type { SessionWithMeta } from "./sessionService";
 
 export const FINE_DEFAULTS = {
@@ -36,16 +37,16 @@ export function resolveFineAmount(value?: number | null): number {
 }
 
 /**
- * Hitung keterlambatan praktikan terhadap jam mulai sesi (SRS 020).
+ * Hitung keterlambatan praktikan terhadap waktu mulai sesi dibuka oleh Asprak (`openedAt`) (SRS 020).
  * Denda hanya berlaku bila `lateMinutes` melewati `gracePeriodMinutes`.
  */
 export function computeLateness(
   waktuHadir: Date,
-  jamMulai: Date,
+  sessionStartTime: Date,
   gracePeriodMinutes: number = FINE_DEFAULTS.gracePeriodMinutes,
 ): LatenessResult {
   const grace = resolveGracePeriodMinutes(gracePeriodMinutes);
-  const diffMs = waktuHadir.getTime() - jamMulai.getTime();
+  const diffMs = waktuHadir.getTime() - sessionStartTime.getTime();
   const lateMinutes = diffMs > 0 ? Math.floor(diffMs / 60000) : 0;
   return {
     lateMinutes,
@@ -96,6 +97,7 @@ export function mapFine(id: string, data: Record<string, unknown>): FineRecord {
       ? status
       : "unpaid") as FineStatus,
     latestOrderId: readString(data.latestOrderId) || null,
+    pendingExpiresAt: toDate(data.pendingExpiresAt),
     paidAt: toDate(data.paidAt),
     createdAt: toDate(data.createdAt),
     updatedAt: toDate(data.updatedAt),
@@ -133,10 +135,13 @@ export async function createLateFine(
   const nominal = resolveFineAmount(session.fineAmount);
   const reference = doc(db, "fines", id);
 
+  let createdNewFine = false;
+
   await runTransaction(db, async (transaction) => {
     const snapshot = await transaction.get(reference);
     if (snapshot.exists()) return;
 
+    createdNewFine = true;
     transaction.set(reference, {
       fineId: id,
       studentId,
@@ -161,6 +166,21 @@ export async function createLateFine(
       updatedAt: serverTimestamp(),
     });
   });
+
+  if (createdNewFine) {
+    void notifyFineCreated({
+      fineId: id,
+      studentId,
+      sessionId: session.id,
+      mataKuliah: session.practicum.mataKuliah,
+      nomorPraktikum: session.practicum.nomorPraktikum,
+      namaPraktikum: session.practicum.namaPraktikum,
+      lateMinutes,
+      nominal,
+    }).catch((err) => {
+      console.warn("[fineService] notifyFineCreated error:", err);
+    });
+  }
 
   return id;
 }

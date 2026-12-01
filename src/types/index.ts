@@ -195,6 +195,7 @@ export interface FineRecord {
   nominal: number;
   status: FineStatus;
   latestOrderId: string | null;
+  pendingExpiresAt?: Date | null;
   paidAt: Date | null;
   createdAt: Date | null;
   updatedAt: Date | null;
@@ -203,16 +204,34 @@ export interface FineRecord {
 export type PaymentTransactionStatus =
   | "pending"
   | "paid"
+  | "success"
   | "failed"
   | "expired";
+
+export type NormalizedPaymentStatus = "pending" | "success" | "failed";
 
 export interface PaymentTransaction {
   orderId: string;
   fineId: string;
   studentId: string;
+  nama?: string;
+  nim?: string;
   sessionId: string;
+  classId?: string;
+  mataKuliah?: string;
+  nomorPraktikum?: number;
+  namaPraktikum?: string;
+  ruang?: string;
   nominal: number;
+  snapToken?: string | null;
+  redirectUrl?: string | null;
+  paymentType?: string | null;
+  transactionStatus: NormalizedPaymentStatus;
   status: PaymentTransactionStatus;
+  rawGatewayStatus?: string | null;
+  webhookVerified?: boolean;
+  expiresAt?: Date | null;
+  reminder12hSent?: boolean;
   paidAt: Date | null;
   createdAt: Date | null;
   updatedAt: Date | null;
@@ -246,6 +265,10 @@ export type NotificationType =
   | "session_opened"
   | "schedule_updated"
   | "permission_decided"
+  | "fine_created"
+  | "payment_reminder"
+  | "payment_success"
+  | "payment_failed"
   | "system_info";
 
 export interface AppNotification {

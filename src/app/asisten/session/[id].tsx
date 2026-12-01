@@ -482,22 +482,32 @@ export default function SessionDetailScreen() {
             />
           </View>
 
-          {/* Tombol Kontrol Siklus Sesi */}
+          {/* Tombol Kontrol Siklus Sesi (Hanya 1x Buka & 1x Tutup) */}
           <View style={styles.lifecycleWrap}>
             {session.status === "scheduled" && (
-              <Pressable
-                style={({ pressed }) => [
-                  styles.primaryBtn,
-                  pressed && styles.primaryBtnPressed,
-                ]}
-                onPress={() => {
-                  setStatusError(null);
-                  setModalType("buka");
-                }}
-              >
-                <AppIcon name="play" size={15} color={COLORS.textOnPrimary} />
-                <Text style={styles.primaryBtnText}>Buka Sesi Praktikum</Text>
-              </Pressable>
+              <>
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.primaryBtn,
+                    pressed && styles.primaryBtnPressed,
+                  ]}
+                  onPress={() => {
+                    setStatusError(null);
+                    setModalType("buka");
+                  }}
+                >
+                  <AppIcon name="play" size={15} color={COLORS.textOnPrimary} />
+                  <Text style={styles.primaryBtnText}>Buka Sesi Praktikum</Text>
+                </Pressable>
+                <View style={styles.lifecycleNoteBox}>
+                  <AppIcon name="info" size={13} color={COLORS.primary} />
+                  <Text style={styles.lifecycleNoteText}>
+                    Sesi hanya dapat dibuka dan ditutup satu kali. Toleransi
+                    keterlambatan praktikan dihitung mulai saat Anda membuka
+                    sesi ini.
+                  </Text>
+                </View>
+              </>
             )}
 
             {session.status === "open" && (
@@ -518,29 +528,15 @@ export default function SessionDetailScreen() {
               </Pressable>
             )}
 
-            {session.status === "closed" && !isScheduleExpired && (
-              <Pressable
-                style={({ pressed }) => [
-                  styles.primaryBtn,
-                  pressed && styles.primaryBtnPressed,
-                ]}
-                onPress={() => {
-                  setStatusError(null);
-                  setModalType("buka");
-                }}
-              >
-                <AppIcon name="play" size={15} color={COLORS.textOnPrimary} />
-                <Text style={styles.primaryBtnText}>
-                  Buka Kembali Sesi Praktikum
+            {session.status === "closed" && (
+              <View style={styles.lockedHintBox}>
+                <AppIcon name="lock" size={14} color={COLORS.textSecondary} />
+                <Text style={styles.lockedHint}>
+                  {session.closedBy === "system" || isScheduleExpired
+                    ? "Sesi praktikum telah ditutup secara otomatis karena waktu jadwal berakhir dan tidak dapat dibuka kembali."
+                    : "Sesi praktikum telah ditutup dan tidak dapat dibuka kembali."}
                 </Text>
-              </Pressable>
-            )}
-
-            {session.status === "closed" && isScheduleExpired && (
-              <Text style={styles.lockedHint}>
-                Waktu jadwal sesi telah berakhir. Sesuaikan jam melalui tombol
-                ubah jadwal di kanan atas bila perlu membuka kembali.
-              </Text>
+              </View>
             )}
           </View>
         </View>
@@ -896,6 +892,7 @@ export default function SessionDetailScreen() {
           enrolledCount,
           hadirCount,
           asistenNama: user?.nama,
+          gracePeriodMinutes: session.gracePeriodMinutes,
         }}
         onConfirm={handleConfirmAction}
         onClose={() => setModalType(null)}
@@ -1207,7 +1204,37 @@ const styles = StyleSheet.create({
     fontSize: 13.5,
     fontWeight: "700",
   },
+  lifecycleNoteBox: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 7,
+    marginTop: 10,
+    backgroundColor: COLORS.primarySurface,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  lifecycleNoteText: {
+    flex: 1,
+    fontSize: 11.5,
+    color: COLORS.textPrimary,
+    lineHeight: 16,
+  },
+  lockedHintBox: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 7,
+    backgroundColor: COLORS.surfaceSubtle,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+  },
   lockedHint: {
+    flex: 1,
     fontSize: 11.5,
     color: COLORS.textSecondary,
     lineHeight: 17,

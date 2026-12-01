@@ -28,8 +28,9 @@ import {
   describeFirestoreError,
   subscribeStudentClasses,
 } from "../../services/classService";
+import { subscribeStudentFines } from "../../services/paymentService";
 import { isScheduleExpired } from "../../services/sessionService";
-import type { ClassRecord, SessionStatus } from "../../types";
+import type { ClassRecord, FineRecord, SessionStatus } from "../../types";
 import {
   formatJam,
   formatTanggal,
@@ -233,6 +234,21 @@ export default function HomePraktikan() {
   const [classList, setClassList] = useState<ClassRecord[]>([]);
   const [classesLoading, setClassesLoading] = useState(true);
   const [classesError, setClassesError] = useState<string | null>(null);
+  const [studentFines, setStudentFines] = useState<FineRecord[]>([]);
+
+  useEffect(() => {
+    if (!user) return;
+    return subscribeStudentFines(
+      user.id,
+      (items) => setStudentFines(items),
+      () => undefined,
+    );
+  }, [user]);
+
+  const unpaidFinesCount = useMemo(
+    () => studentFines.filter((f) => f.status !== "paid").length,
+    [studentFines],
+  );
 
   useEffect(() => {
     if (!user) return;
@@ -524,6 +540,37 @@ export default function HomePraktikan() {
                     ellipsizeMode="tail"
                   >
                     Peta Lab
+                  </Text>
+                </Pressable>
+
+                <Pressable
+                  style={({ pressed }) => [
+                    styles.quickActionItem,
+                    pressed && styles.pressed,
+                  ]}
+                  onPress={() => router.push("/praktikan/denda" as any)}
+                >
+                  <View style={styles.quickActionCircle}>
+                    <AppIcon
+                      name="wallet"
+                      size={22}
+                      color={COLORS.textOnPrimary}
+                      strokeWidth={2.05}
+                    />
+                    {unpaidFinesCount > 0 && (
+                      <View style={styles.quickActionBadge}>
+                        <Text style={styles.quickActionBadgeText}>
+                          {unpaidFinesCount > 9 ? "9+" : unpaidFinesCount}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                  <Text
+                    style={styles.quickActionLabel}
+                    numberOfLines={1}
+                    ellipsizeMode="tail"
+                  >
+                    Denda
                   </Text>
                 </Pressable>
               </View>
@@ -987,6 +1034,26 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primary,
     alignItems: "center",
     justifyContent: "center",
+    position: "relative",
+  },
+  quickActionBadge: {
+    position: "absolute",
+    top: -3,
+    right: -3,
+    minWidth: 19,
+    height: 19,
+    borderRadius: 10,
+    paddingHorizontal: 4,
+    backgroundColor: COLORS.dangerText,
+    borderWidth: 2,
+    borderColor: COLORS.surfaceSubtle,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  quickActionBadgeText: {
+    color: COLORS.textOnPrimary,
+    fontSize: 10,
+    fontWeight: "800",
   },
   quickActionLabel: {
     fontSize: 12,

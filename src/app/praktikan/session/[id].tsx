@@ -230,19 +230,50 @@ export default function SessionDetailPraktikan() {
 
         {/* Status Kehadiran / Izin Praktikan */}
         {attendance && attendance.attendanceStatus !== "izin" ? (
-          <View style={[styles.statusCard, styles.statusCardMint]}>
-            <View style={styles.iconCircleMint}>
-              <AppIcon name="check" size={22} color={COLORS.primary} />
+          attendance.latenessStatus === "late" ? (
+            <View style={[styles.statusCard, styles.statusCardWarning]}>
+              <View style={styles.iconCircleWarning}>
+                <AppIcon name="clock" size={22} color={COLORS.warningText} />
+              </View>
+              <Text style={styles.statusTitle}>
+                Hadir terlambat ({attendance.lateMinutes ?? 0} menit)
+              </Text>
+              <Text style={styles.statusDesc}>
+                Tercatat hadir pukul {formatWaktuLengkap(attendance.waktuHadir)}{" "}
+                WIB
+                {typeof attendance.jarakMeter === "number"
+                  ? ` · Jarak ${attendance.jarakMeter} m dari lab`
+                  : ""}
+                . Keterlambatan melewati toleransi menghasilkan tagihan denda.
+              </Text>
+              <Pressable
+                style={({ pressed }) => [
+                  styles.fineShortcutBtn,
+                  pressed && styles.pressed,
+                ]}
+                onPress={() => router.push("/praktikan/denda" as any)}
+              >
+                <AppIcon name="wallet" size={15} color={COLORS.textOnPrimary} />
+                <Text style={styles.fineShortcutBtnText}>
+                  Lihat & Bayar Denda
+                </Text>
+              </Pressable>
             </View>
-            <Text style={styles.statusTitle}>Kehadiran tercatat</Text>
-            <Text style={styles.statusDesc}>
-              Hadir pada pukul {formatWaktuLengkap(attendance.waktuHadir)} WIB
-              {typeof attendance.jarakMeter === "number"
-                ? ` · Jarak ${attendance.jarakMeter} m dari lab`
-                : ""}
-              .
-            </Text>
-          </View>
+          ) : (
+            <View style={[styles.statusCard, styles.statusCardMint]}>
+              <View style={styles.iconCircleMint}>
+                <AppIcon name="check" size={22} color={COLORS.primary} />
+              </View>
+              <Text style={styles.statusTitle}>Kehadiran tercatat (Tepat waktu)</Text>
+              <Text style={styles.statusDesc}>
+                Hadir pada pukul {formatWaktuLengkap(attendance.waktuHadir)} WIB
+                {typeof attendance.jarakMeter === "number"
+                  ? ` · Jarak ${attendance.jarakMeter} m dari lab`
+                  : ""}
+                .
+              </Text>
+            </View>
+          )
         ) : attendance?.attendanceStatus === "izin" ||
           permission?.status === "approved" ? (
           <View style={[styles.statusCard, styles.statusCardMint]}>
@@ -478,6 +509,35 @@ const styles = StyleSheet.create({
   statusCardMint: {
     backgroundColor: COLORS.primarySurface,
     borderColor: COLORS.primaryBorder,
+  },
+  statusCardWarning: {
+    backgroundColor: COLORS.warningBg,
+    borderColor: COLORS.warningBorder,
+  },
+  iconCircleWarning: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    backgroundColor: COLORS.background,
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 4,
+  },
+  fineShortcutBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    marginTop: 8,
+    backgroundColor: COLORS.primary,
+    borderRadius: RADIUS.md,
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+  },
+  fineShortcutBtnText: {
+    color: COLORS.textOnPrimary,
+    fontSize: 13,
+    fontWeight: "700",
   },
   statusCardNeutral: {
     backgroundColor: COLORS.surfaceSubtle,
