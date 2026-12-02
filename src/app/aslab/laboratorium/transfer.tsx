@@ -3,7 +3,6 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -13,6 +12,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import AppIcon from "../../../components/AppIcon";
+import BottomSheetModal from "../../../components/BottomSheetModal";
 import SelectDropdown, {
   type DropdownOption,
 } from "../../../components/SelectDropdown";
@@ -53,6 +53,7 @@ export default function TransferScreen() {
   const [assistants, setAssistants] = useState<UserLookup[]>([]);
   const [peopleLoading, setPeopleLoading] = useState(false);
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
+  const [confirmVisible, setConfirmVisible] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState<string | null>(null);
@@ -245,24 +246,15 @@ export default function TransferScreen() {
   }
 
   function handleTransferPress() {
+    if (!sourceId || !targetId) {
+      setError("Pilih kelas asal dan kelas tujuan.");
+      return;
+    }
     if (!selectedUid) {
       setError("Pilih anggota yang akan dipindahkan.");
       return;
     }
-
-    Alert.alert(
-      "Pindahkan anggota?",
-      `${selectedName} akan dipindahkan dari kelas asal ke kelas tujuan. Jadwal kelas tidak ikut dipindahkan.`,
-      [
-        { text: "Batal", style: "cancel" },
-        {
-          text: "Pindahkan",
-          onPress: () => {
-            void performTransfer();
-          },
-        },
-      ],
-    );
+    setConfirmVisible(true);
   }
 
   const showEmptyPeople =
@@ -295,9 +287,12 @@ export default function TransferScreen() {
             />
             <Text style={styles.title}>Transfer Anggota</Text>
           </Pressable>
-          <Text style={styles.subtitle}>
-            Pindahkan praktikan atau asprak antar kelas tanpa memindahkan
-            jadwal.
+          <Text
+            style={styles.subtitle}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
+            Pindahkan praktikan atau asprak antar-kelas.
           </Text>
         </View>
 
@@ -525,6 +520,47 @@ export default function TransferScreen() {
           )}
         </Pressable>
       </ScrollView>
+
+      <BottomSheetModal
+        visible={confirmVisible}
+        onClose={() => {
+          if (!submitting) setConfirmVisible(false);
+        }}
+      >
+        <View style={styles.confirmSheet}>
+          <Text style={styles.confirmTitle}>Pindahkan Anggota?</Text>
+          <Text style={styles.confirmDesc}>
+            {selectedName} akan dipindahkan dari{" "}
+            {sourceClass
+              ? `${sourceClass.mataKuliah} • ${sourceClass.kodeKelas}`
+              : "kelas asal"}{" "}
+            ke{" "}
+            {targetClass
+              ? `${targetClass.mataKuliah} • ${targetClass.kodeKelas}`
+              : "kelas tujuan"}
+            . Jadwal praktikum kelas tidak ikut dipindahkan.
+          </Text>
+          <View style={styles.confirmRow}>
+            <Pressable
+              style={[styles.confirmBtn, styles.confirmCancelBtn]}
+              onPress={() => setConfirmVisible(false)}
+              disabled={submitting}
+            >
+              <Text style={styles.confirmCancelText}>Batal</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.confirmBtn, styles.confirmSubmitBtn]}
+              onPress={() => {
+                setConfirmVisible(false);
+                void performTransfer();
+              }}
+              disabled={submitting}
+            >
+              <Text style={styles.confirmSubmitText}>Pindahkan</Text>
+            </Pressable>
+          </View>
+        </View>
+      </BottomSheetModal>
     </SafeAreaView>
   );
 }
@@ -540,7 +576,7 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
   },
   headerBlock: {
-    marginBottom: 14,
+    marginBottom: 16,
   },
   backRow: {
     flexDirection: "row",
@@ -548,9 +584,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   title: {
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: "700",
-    lineHeight: 24,
+    lineHeight: 26,
     color: COLORS.textPrimary,
     letterSpacing: -0.3,
   },
@@ -558,16 +594,16 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 18,
     color: COLORS.textSecondary,
-    marginTop: 2,
+    marginTop: 3,
     marginLeft: 28,
   },
   segmentRow: {
     flexDirection: "row",
     backgroundColor: COLORS.segmentedTrack,
     borderRadius: RADIUS.md,
-    padding: 3,
-    gap: 3,
-    marginBottom: 12,
+    padding: 4,
+    gap: 4,
+    marginBottom: 14,
   },
   segmentBtn: {
     flex: 1,
@@ -592,14 +628,14 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: 14,
-    marginBottom: 12,
+    padding: 16,
+    marginBottom: 14,
   },
   sectionTitle: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "700",
     color: COLORS.textPrimary,
-    marginBottom: 9,
+    marginBottom: 10,
   },
   classHint: {
     fontSize: 11.5,
@@ -668,14 +704,14 @@ const styles = StyleSheet.create({
   personRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 12,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: RADIUS.md,
     backgroundColor: COLORS.background,
-    paddingHorizontal: 11,
-    paddingVertical: 10,
-    marginBottom: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 12,
+    marginBottom: 10,
   },
   personRowSelected: {
     borderColor: COLORS.primary,
@@ -735,5 +771,50 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.85,
+  },
+  confirmSheet: {
+    paddingHorizontal: 20,
+    paddingBottom: 6,
+  },
+  confirmTitle: {
+    fontSize: 17,
+    fontWeight: "700",
+    color: COLORS.textPrimary,
+  },
+  confirmDesc: {
+    fontSize: 13,
+    lineHeight: 19,
+    color: COLORS.textSecondary,
+    marginTop: 6,
+    marginBottom: 18,
+  },
+  confirmRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  confirmBtn: {
+    flex: 1,
+    paddingVertical: 12,
+    borderRadius: RADIUS.md,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  confirmCancelBtn: {
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    backgroundColor: COLORS.background,
+  },
+  confirmCancelText: {
+    fontSize: 13.5,
+    fontWeight: "600",
+    color: COLORS.textSecondary,
+  },
+  confirmSubmitBtn: {
+    backgroundColor: COLORS.primary,
+  },
+  confirmSubmitText: {
+    fontSize: 13.5,
+    fontWeight: "700",
+    color: COLORS.textOnPrimary,
   },
 });

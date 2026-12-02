@@ -132,7 +132,8 @@ service cloud.firestore {
             || isAssistant()
             || isAslab());
 
-      allow create: if (isAssistant() || isAslab())
+      // Pembuatan, pengubahan, dan penghapusan kelas merupakan wewenang Aslab (SRS 019 & SRS 021).
+      allow create: if isAslab()
         && onlyFields([
           'mataKuliah', 'kodeKelas', 'assistants', 'createdBy', 'memberIds',
           'labId', 'ruang', 'gracePeriodMinutes', 'fineAmount', 'createdAt'
@@ -142,10 +143,8 @@ service cloud.firestore {
           'createdAt'
         ])
         && request.resource.data.createdBy == currentUid()
-        && (
-          (isAslab() && request.resource.data.assistants is list && request.resource.data.memberIds is list)
-          || (isAssistant() && request.resource.data.assistants == [currentUid()] && request.resource.data.memberIds == [])
-        )
+        && request.resource.data.assistants is list
+        && request.resource.data.memberIds is list
         && request.resource.data.mataKuliah is string
         && request.resource.data.mataKuliah.size() >= 1
         && request.resource.data.mataKuliah.size() <= 100
@@ -167,21 +166,6 @@ service cloud.firestore {
                 && request.resource.data.fineAmount > 0
                 && request.resource.data.fineAmount <= 10000000))
         && request.resource.data.createdAt == request.time;
-
-      // Asisten hanya boleh mengubah informasi kelas. Distribusi peserta
-      // (memberIds) dan konfigurasi lab/denda merupakan wewenang Aslab (SRS 019).
-      allow update: if isClassAssistant(classId)
-        && changedOnly(['mataKuliah', 'kodeKelas'])
-        && request.resource.data.createdBy == resource.data.createdBy
-        && request.resource.data.assistants == resource.data.assistants
-        && request.resource.data.memberIds == resource.data.memberIds
-        && request.resource.data.createdAt == resource.data.createdAt
-        && request.resource.data.mataKuliah is string
-        && request.resource.data.mataKuliah.size() >= 1
-        && request.resource.data.mataKuliah.size() <= 100
-        && request.resource.data.kodeKelas is string
-        && request.resource.data.kodeKelas.size() >= 1
-        && request.resource.data.kodeKelas.size() <= 10;
 
       allow update: if isAslab()
         && changedOnly([
@@ -213,7 +197,7 @@ service cloud.firestore {
                 && request.resource.data.fineAmount > 0
                 && request.resource.data.fineAmount <= 10000000));
 
-      allow delete: if isClassAssistant(classId) || isAslab();
+      allow delete: if isAslab();
 
       // ─── classes/{classId}/members ─────────────────────────────────────────
       // Penambahan/penghapusan peserta hanya oleh Aslab (SRS 019).
@@ -414,8 +398,8 @@ service cloud.firestore {
       match /attendance/{studentId} {
         allow read: if isSignedIn()
           && (studentId == currentUid()
-              || isClassAssistant(get(sessionPath(sessionId)).data.classId)
-              || isAslab());
+              || isAslab()
+              || isClassAssistant(get(sessionPath(sessionId)).data.classId));
 
         // Praktikan hanya boleh mencatat kehadirannya sendiri, pada sesi
         // yang sedang dibuka dan di kelas yang ia ikuti (SRS 007/020).

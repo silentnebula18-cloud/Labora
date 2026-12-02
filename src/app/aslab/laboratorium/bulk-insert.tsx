@@ -8,7 +8,6 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
-  Modal,
   Platform,
   Pressable,
   ScrollView,
@@ -20,6 +19,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import AppIcon from "../../../components/AppIcon";
+import BottomSheetModal from "../../../components/BottomSheetModal";
 import BulkInsertPreviewTable, {
   type PreviewColumn,
   type PreviewRow,
@@ -30,6 +30,7 @@ import SelectDropdown, {
 } from "../../../components/SelectDropdown";
 import { COLORS, RADIUS } from "../../../constants/theme";
 import { useAuth } from "../../../context/AuthContext";
+import { useKeyboardHeight } from "../../../hooks/useKeyboardHeight";
 import {
   describeFirestoreError,
   subscribeAllClasses,
@@ -92,6 +93,7 @@ function personRowToPreview(row: BulkPersonRow): PreviewRow {
 
 export default function BulkInsertScreen() {
   const { user } = useAuth();
+  const keyboardHeight = useKeyboardHeight();
 
   const [kind, setKind] = useState<BulkInsertKind>("classes");
   const [format, setFormat] = useState<BulkTemplateFormat>("csv");
@@ -552,12 +554,22 @@ export default function BulkInsertScreen() {
     >
       <StatusBar style="dark" />
 
-      <ScrollView
+      <KeyboardAvoidingView
         style={{ flex: 1 }}
-        contentContainerStyle={styles.content}
-        showsVerticalScrollIndicator={false}
-        keyboardShouldPersistTaps="handled"
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
+        <ScrollView
+          style={{ flex: 1 }}
+          contentContainerStyle={[
+            styles.content,
+            {
+              paddingBottom:
+                28 + (Platform.OS === "android" ? keyboardHeight : 0),
+            },
+          ]}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+        >
         <View style={styles.headerBlock}>
           <Pressable
             style={styles.backRow}
@@ -571,8 +583,12 @@ export default function BulkInsertScreen() {
             />
             <Text style={styles.title}>Bulk Insert</Text>
           </Pressable>
-          <Text style={styles.subtitle}>
-            Impor kelas, praktikan, atau asprak secara massal dari CSV/JSON.
+          <Text
+            style={styles.subtitle}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
+            Impor data massal dari file CSV/JSON.
           </Text>
         </View>
 
@@ -637,9 +653,6 @@ export default function BulkInsertScreen() {
               </Pressable>
             ))}
           </View>
-          <Text style={styles.hintText}>
-            Template berisi kolom wajib sesuai jenis data yang dipilih.
-          </Text>
         </View>
 
         <View style={styles.section}>
@@ -840,26 +853,21 @@ export default function BulkInsertScreen() {
           )}
         </Pressable>
       </ScrollView>
+      </KeyboardAvoidingView>
 
-      <Modal
+      <BottomSheetModal
         visible={editingId !== null}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setEditingId(null)}
+        onClose={() => setEditingId(null)}
+        maxHeight="90%"
+        canDragBody={false}
       >
-        <KeyboardAvoidingView
-          style={styles.modalBackdrop}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-        >
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={() => setEditingId(null)}
-          />
-          <View style={styles.editCard}>
-            <ScrollView
-              showsVerticalScrollIndicator={false}
-              keyboardShouldPersistTaps="handled"
-            >
+        <View style={styles.editCard}>
+          <ScrollView
+            showsVerticalScrollIndicator={false}
+            keyboardShouldPersistTaps="handled"
+            nestedScrollEnabled
+            contentContainerStyle={styles.editScrollContent}
+          >
               <Text style={styles.editTitle}>Ubah Baris</Text>
               <Text style={styles.editSubtitle}>
                 Lengkapi kolom kosong atau perbaiki data yang ditandai error.
@@ -1005,8 +1013,7 @@ export default function BulkInsertScreen() {
               </View>
             </ScrollView>
           </View>
-        </KeyboardAvoidingView>
-      </Modal>
+      </BottomSheetModal>
     </SafeAreaView>
   );
 }
@@ -1022,7 +1029,7 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
   },
   headerBlock: {
-    marginBottom: 14,
+    marginBottom: 16,
   },
   backRow: {
     flexDirection: "row",
@@ -1030,9 +1037,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   title: {
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: "700",
-    lineHeight: 24,
+    lineHeight: 26,
     color: COLORS.textPrimary,
     letterSpacing: -0.3,
   },
@@ -1040,15 +1047,15 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 18,
     color: COLORS.textSecondary,
-    marginTop: 2,
+    marginTop: 3,
     marginLeft: 28,
   },
   segmentRow: {
     flexDirection: "row",
     backgroundColor: COLORS.segmentedTrack,
     borderRadius: RADIUS.md,
-    padding: 3,
-    gap: 3,
+    padding: 4,
+    gap: 4,
   },
   segmentBtn: {
     flex: 1,
@@ -1069,24 +1076,24 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   sectionHint: {
-    fontSize: 11.5,
+    fontSize: 12,
     color: COLORS.textSecondary,
-    marginTop: 6,
-    marginBottom: 12,
+    marginTop: 8,
+    marginBottom: 14,
   },
   section: {
     backgroundColor: COLORS.card,
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: 14,
-    marginBottom: 12,
+    padding: 16,
+    marginBottom: 14,
   },
   sectionTitle: {
-    fontSize: 13.5,
+    fontSize: 14,
     fontWeight: "700",
     color: COLORS.textPrimary,
-    marginBottom: 9,
+    marginBottom: 10,
   },
   templateRow: {
     flexDirection: "row",
@@ -1102,23 +1109,17 @@ const styles = StyleSheet.create({
     borderColor: COLORS.primaryBorder,
     backgroundColor: COLORS.primarySoft,
     borderRadius: RADIUS.md,
-    paddingVertical: 10,
+    paddingVertical: 11,
   },
   templateBtnText: {
     fontSize: 12.5,
     fontWeight: "700",
     color: COLORS.primary,
   },
-  hintText: {
-    fontSize: 11.5,
-    color: COLORS.textSecondary,
-    marginTop: 8,
-    lineHeight: 16,
-  },
   sourceRow: {
     flexDirection: "row",
     gap: 10,
-    marginBottom: 10,
+    marginBottom: 12,
   },
   sourceBtn: {
     flex: 1,
@@ -1344,18 +1345,12 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.85,
   },
-  modalBackdrop: {
-    flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
-    justifyContent: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 24,
-  },
   editCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: RADIUS.xl,
-    padding: 20,
-    maxHeight: "90%",
+    flexShrink: 1,
+    paddingHorizontal: 20,
+  },
+  editScrollContent: {
+    paddingBottom: 20,
   },
   editTitle: {
     fontSize: 17,

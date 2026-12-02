@@ -21,6 +21,7 @@ import { WebView, type WebViewNavigation } from "react-native-webview";
 import AppIcon from "../../../components/AppIcon";
 import { COLORS, RADIUS } from "../../../constants/theme";
 import { useAuth } from "../../../context/AuthContext";
+import { useSession } from "../../../context/SessionContext";
 import { describeFirestoreError } from "../../../services/classService";
 import {
   createFinePaymentTransaction,
@@ -28,6 +29,7 @@ import {
   subscribeStudentPaymentTransactions,
   syncPaymentTransactionStatus,
 } from "../../../services/paymentService";
+import { ensureLateFineForAttendance } from "../../../services/sessionService";
 import type {
   FineRecord,
   FineStatus,
@@ -121,6 +123,7 @@ interface FeedbackState {
 
 export default function PraktikanDendaScreen() {
   const { user } = useAuth();
+  const { myAttendances } = useSession();
   const insets = useSafeAreaInsets();
   const params = useLocalSearchParams<{ tab?: string }>();
 
@@ -151,6 +154,35 @@ export default function PraktikanDendaScreen() {
   const [checkout, setCheckout] = useState<ActiveCheckout | null>(null);
   const [webViewLoading, setWebViewLoading] = useState(true);
   const closingCheckoutRef = useRef(false);
+  const syncedLateSessionsRef = useRef<Set<string>>(new Set());
+
+  // Pulihkan otomatis tagihan denda untuk presensi berstatus terlambat yang
+  // sebelumnya belum sempat menerbitkan dokumen di koleksi `fines`.
+  useEffect(() => {
+    if (!user?.id || myAttendances.length === 0) return;
+
+    const missingFineItems = myAttendances.filter(
+      (att) =>
+        att.latenessStatus === "late" &&
+        !att.fineId &&
+        att.session &&
+        !syncedLateSessionsRef.current.has(att.sessionId),
+    );
+    if (missingFineItems.length === 0) return;
+
+    missingFineItems.forEach((att) => {
+      syncedLateSessionsRef.current.add(att.sessionId);
+      void ensureLateFineForAttendance(att.session, att, {
+        nama: user.nama,
+        nim: user.nim,
+      }).catch((err) => {
+        console.warn("[PraktikanDendaScreen] ensureLateFine error:", err);
+        setFinesError(
+          `Sebagian tagihan denda terlambat belum tersimpan: ${describeFirestoreError(err)}`,
+        );
+      });
+    });
+  }, [myAttendances, user?.id, user?.nama, user?.nim]);
 
   // Perbarui sisa waktu (jam & menit) setiap 30 detik
   useEffect(() => {
@@ -607,20 +639,31 @@ export default function PraktikanDendaScreen() {
     <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
       <StatusBar style="dark" />
 
-      {/* Top Bar */}
-      <View style={styles.topBar}>
+      {/* Header */}
+      <View style={styles.header}>
         <Pressable
-          style={styles.backBtn}
+          style={styles.backRow}
           onPress={() => router.back()}
-          hitSlop={8}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel="Kembali"
         >
-          <AppIcon name="chevron-left" size={20} color={COLORS.primary} />
-          <Text style={styles.backText}>Kembali</Text>
+          <AppIcon name="chevron-left" size={20} color={COLORS.textPrimary} />
+          <Text
+            style={styles.headerTitle}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
+            Denda & Pembayaran
+          </Text>
         </Pressable>
-        <Text style={styles.topBarTitle} numberOfLines={1}>
-          Denda & Pembayaran
+        <Text
+          style={styles.headerSubtitle}
+          numberOfLines={1}
+          ellipsizeMode="tail"
+        >
+          Pantau tagihan dan riwayat pembayaran denda.
         </Text>
-        <View style={{ width: 72 }} />
       </View>
 
       <ScrollView
@@ -968,38 +1011,42 @@ export default function PraktikanDendaScreen() {
 const styles = StyleSheet.create({
   safe: {
     flex: 1,
-    backgroundColor: COLORS.surfaceSubtle,
+    backgroundColor: COLORS.background,
   },
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
+  header: {
     paddingHorizontal: 16,
-    paddingVertical: 12,
+    paddingTop: 10,
+    paddingBottom: 12,
     backgroundColor: COLORS.background,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
   },
-  backBtn: {
+  backRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-    width: 72,
+    gap: 8,
   },
-  backText: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: COLORS.primary,
-  },
-  topBarTitle: {
+  headerTitle: {
     flex: 1,
-    textAlign: "center",
-    fontSize: 16,
+    minWidth: 0,
+    fontSize: 18,
     fontWeight: "700",
+    lineHeight: 22,
     color: COLORS.textPrimary,
+    letterSpacing: -0.3,
+  },
+  headerSubtitle: {
+    fontSize: 12.5,
+    fontWeight: "500",
+    color: COLORS.textSecondary,
+    marginTop: 3,
+    marginLeft: 28,
   },
 
-  scroll: { flex: 1 },
+  scroll: {
+    flex: 1,
+    backgroundColor: COLORS.surfaceSubtle,
+  },
   scrollContent: {
     padding: 16,
   },

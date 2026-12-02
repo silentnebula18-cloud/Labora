@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { COLORS, RADIUS } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
 import { useSession } from "../context/SessionContext";
+import { useKeyboardHeight } from "../hooks/useKeyboardHeight";
 import { describeFirestoreError } from "../services/classService";
 import {
   getLocationErrorDetail,
@@ -111,6 +112,7 @@ export default function PraktikanPresensiView({
 }: PraktikanPresensiViewProps) {
   const { user } = useAuth();
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight();
   const { studentSessions, myAttendances, markAttendance } = useSession();
 
   const [kodeInput, setKodeInput] = useState("");
@@ -249,11 +251,19 @@ export default function PraktikanPresensiView({
         const nomorFormatted = String(
           matchedSession.practicum?.nomorPraktikum ?? 1,
         ).padStart(2, "0");
+        const isLate = result.attendance.latenessStatus === "late";
+        const lateMinutes = result.attendance.lateMinutes ?? 0;
 
         setResultPopup({
           type: "success",
-          title: "Presensi berhasil!",
-          message: "Kehadiranmu sudah tercatat. Selamat mengikuti praktikum.",
+          title: isLate
+            ? "Presensi tercatat (Terlambat)"
+            : "Presensi berhasil!",
+          message: isLate
+            ? result.attendance.fineId
+              ? `Kamu tercatat hadir terlambat (${lateMinutes} menit). Tagihan denda telah diterbitkan di menu Denda.`
+              : `Kamu tercatat hadir terlambat (${lateMinutes} menit), tetapi tagihan denda belum tersinkron. Buka menu Denda untuk memproses ulang.`
+            : "Kehadiranmu sudah tercatat. Selamat mengikuti praktikum.",
           details: {
             mataKuliah: matchedSession.practicum?.mataKuliah ?? "Mata Kuliah",
             pertemuan: `Pertemuan ${nomorFormatted} · ${matchedSession.practicum?.namaPraktikum ?? "Sesi Praktikum"}`,
@@ -303,11 +313,18 @@ export default function PraktikanPresensiView({
   return (
     <KeyboardAvoidingView
       style={styles.screenBg}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
+      behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView
         style={styles.screenBg}
-        contentContainerStyle={[styles.content, { paddingTop }]}
+        contentContainerStyle={[
+          styles.content,
+          {
+            paddingTop,
+            paddingBottom:
+              36 + (Platform.OS === "android" ? keyboardHeight : 0),
+          },
+        ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >

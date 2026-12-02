@@ -566,6 +566,64 @@ export async function removeClassMember(
   await batch.commit();
 }
 
+/**
+ * Tambahkan satu asisten praktikum (Single Insert) ke kelas serta sinkronkan
+ * daftar `assistants` pada seluruh jadwal kelas tersebut (SRS 021).
+ */
+export async function addClassAssistant(
+  classId: string,
+  user: UserLookup,
+  memberUids: string[] = [],
+): Promise<void> {
+  if (memberUids.includes(user.uid)) {
+    throw new Error("Pengguna terdaftar sebagai praktikan di kelas ini");
+  }
+  if (!user.roles.includes("asisten") && !user.roles.includes("aslab")) {
+    throw new Error("Akun bukan asisten/aslab");
+  }
+
+  const schedulesSnapshot = await getDocs(
+    query(collection(db, "schedules"), where("classId", "==", classId)),
+  );
+
+  const batch = writeBatch(db);
+  batch.update(doc(db, "classes", classId), {
+    assistants: arrayUnion(user.uid),
+  });
+  schedulesSnapshot.docs.forEach((scheduleDoc) => {
+    batch.update(scheduleDoc.ref, {
+      assistants: arrayUnion(user.uid),
+      updatedAt: serverTimestamp(),
+    });
+  });
+  await batch.commit();
+}
+
+/**
+ * Hapus satu asisten praktikum dari kelas serta sinkronkan `assistants` pada
+ * seluruh jadwal kelas tersebut (SRS 021).
+ */
+export async function removeClassAssistant(
+  classId: string,
+  uid: string,
+): Promise<void> {
+  const schedulesSnapshot = await getDocs(
+    query(collection(db, "schedules"), where("classId", "==", classId)),
+  );
+
+  const batch = writeBatch(db);
+  batch.update(doc(db, "classes", classId), {
+    assistants: arrayRemove(uid),
+  });
+  schedulesSnapshot.docs.forEach((scheduleDoc) => {
+    batch.update(scheduleDoc.ref, {
+      assistants: arrayRemove(uid),
+      updatedAt: serverTimestamp(),
+    });
+  });
+  await batch.commit();
+}
+
 // ─── Perpindahan Anggota Antar-Kelas (SRS 021) ────────────────────────────────
 
 interface ClassMembershipSnapshot {

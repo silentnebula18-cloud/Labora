@@ -239,7 +239,7 @@ const styles = StyleSheet.create({
   rowWrap: {
     borderBottomWidth: 1,
     borderBottomColor: COLORS.divider,
-    paddingVertical: 10,
+    paddingVertical: 12,
   },
   rowWrapError: {
     backgroundColor: COLORS.dangerBg,
@@ -255,7 +255,7 @@ const styles = StyleSheet.create({
   },
   cell: {
     paddingHorizontal: 10,
-    paddingVertical: 3,
+    paddingVertical: 4,
   },
   cellText: {
     fontSize: 12,
@@ -263,6 +263,7 @@ const styles = StyleSheet.create({
   },
   rowMeta: {
     paddingHorizontal: 10,
+    paddingTop: 6,
     gap: 6,
   },
   statusBadge: {
@@ -308,7 +309,7 @@ const styles = StyleSheet.create({
     flexWrap: "wrap",
     gap: 8,
     paddingHorizontal: 10,
-    paddingTop: 8,
+    paddingTop: 10,
   },
   actionBtn: {
     flexDirection: "row",

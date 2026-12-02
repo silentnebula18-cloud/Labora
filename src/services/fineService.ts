@@ -1,7 +1,9 @@
 import {
   doc,
-  runTransaction,
+  getDoc,
   serverTimestamp,
+  setDoc,
+  Timestamp,
 } from "@react-native-firebase/firestore";
 
 import { db } from "../lib/firebase";
@@ -47,10 +49,16 @@ export function computeLateness(
 ): LatenessResult {
   const grace = resolveGracePeriodMinutes(gracePeriodMinutes);
   const diffMs = waktuHadir.getTime() - sessionStartTime.getTime();
-  const lateMinutes = diffMs > 0 ? Math.floor(diffMs / 60000) : 0;
+  const isLate = diffMs > grace * 60000;
+  const lateMinutes =
+    diffMs <= 0
+      ? 0
+      : isLate
+        ? Math.max(grace + 1, Math.ceil(diffMs / 60000))
+        : Math.floor(diffMs / 60000);
   return {
     lateMinutes,
-    isLate: lateMinutes > grace,
+    isLate,
     gracePeriodMinutes: grace,
   };
 }
@@ -135,29 +143,51 @@ export async function createLateFine(
   const nominal = resolveFineAmount(session.fineAmount);
   const reference = doc(db, "fines", id);
 
-  let createdNewFine = false;
+  // Periksa dulu apakah dokumen denda sudah ada agar denda yang sudah lunas
+  // atau tercatat tidak pernah ditimpa. Bila `getDoc` gagal (misal rule server
+  // belum membuka `get` untuk `resource == null`), lanjutkan ke `setDoc`
+  // (operasi `create`); rule `allow update: if isAslab()` tetap mencegah
+  // praktikan menimpa dokumen yang sudah ada.
+  try {
+    const existing = await getDoc(reference);
+    if (existing.exists()) {
+      return id;
+    }
+  } catch {
+    // Lanjut ke create via `setDoc`.
+  }
 
-  await runTransaction(db, async (transaction) => {
-    const snapshot = await transaction.get(reference);
-    if (snapshot.exists()) return;
+  const safeWaktuHadir =
+    waktuHadir instanceof Date && !Number.isNaN(waktuHadir.getTime())
+      ? waktuHadir
+      : new Date();
+  const safeLateMinutes =
+    typeof lateMinutes === "number" && Number.isFinite(lateMinutes)
+      ? Math.max(0, Math.floor(lateMinutes))
+      : 0;
+  const safeGraceMinutes = resolveGracePeriodMinutes(gracePeriodMinutes);
 
-    createdNewFine = true;
-    transaction.set(reference, {
+  try {
+    await setDoc(reference, {
       fineId: id,
       studentId,
-      nama,
-      nim,
+      nama: nama.trim() || "Praktikan",
+      nim: nim.trim() || "—",
       sessionId: session.id,
       classId: session.classId,
-      kodeKelas: session.kelas.namaKelas,
-      mataKuliah: session.practicum.mataKuliah,
-      nomorPraktikum: session.practicum.nomorPraktikum,
-      namaPraktikum: session.practicum.namaPraktikum,
-      ruang: session.ruang,
+      kodeKelas: session.kelas.namaKelas || "—",
+      mataKuliah: session.practicum.mataKuliah || "Mata Kuliah",
+      nomorPraktikum:
+        typeof session.practicum.nomorPraktikum === "number" &&
+        Number.isFinite(session.practicum.nomorPraktikum)
+          ? session.practicum.nomorPraktikum
+          : 1,
+      namaPraktikum: session.practicum.namaPraktikum || "Praktikum",
+      ruang: session.ruang || "—",
       labId: session.labId ?? "",
-      waktuHadir,
-      lateMinutes,
-      gracePeriodMinutes,
+      waktuHadir: Timestamp.fromDate(safeWaktuHadir),
+      lateMinutes: safeLateMinutes,
+      gracePeriodMinutes: safeGraceMinutes,
       nominal,
       status: "unpaid",
       latestOrderId: null,
@@ -165,22 +195,32 @@ export async function createLateFine(
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
-  });
-
-  if (createdNewFine) {
-    void notifyFineCreated({
-      fineId: id,
-      studentId,
-      sessionId: session.id,
-      mataKuliah: session.practicum.mataKuliah,
-      nomorPraktikum: session.practicum.nomorPraktikum,
-      namaPraktikum: session.practicum.namaPraktikum,
-      lateMinutes,
-      nominal,
-    }).catch((err) => {
-      console.warn("[fineService] notifyFineCreated error:", err);
-    });
+  } catch (error) {
+    // Jika gagal akibat race condition karena dokumen baru saja dibuat, cek
+    // ulang keberadaan dokumen agar panggilan tetap idempoten.
+    try {
+      const afterCheck = await getDoc(reference);
+      if (afterCheck.exists()) {
+        return id;
+      }
+    } catch {
+      // Abaikan error pengecekan ulang dan lempar error asli `setDoc`.
+    }
+    throw error;
   }
+
+  void notifyFineCreated({
+    fineId: id,
+    studentId,
+    sessionId: session.id,
+    mataKuliah: session.practicum.mataKuliah,
+    nomorPraktikum: session.practicum.nomorPraktikum,
+    namaPraktikum: session.practicum.namaPraktikum,
+    lateMinutes: safeLateMinutes,
+    nominal,
+  }).catch((err) => {
+    console.warn("[fineService] notifyFineCreated error:", err);
+  });
 
   return id;
 }

@@ -10,11 +10,11 @@ import type {
   FineRecord,
   Laboratory,
   PaymentTransaction,
-  PaymentTransactionStatus,
   SessionStatus,
 } from "../types";
 import { mapFine } from "./fineService";
 import { mapLaboratory } from "./laboratoryService";
+import { mapPaymentTransaction } from "./paymentService";
 
 // ─── Tipe Publik ──────────────────────────────────────────────────────────────
 
@@ -284,30 +284,6 @@ function mapRawSession(
   };
 }
 
-function mapPaymentTransaction(
-  id: string,
-  data: Record<string, unknown>,
-): PaymentTransaction {
-  const rawStatus =
-    readString(data.status) || readString(data.transactionStatus);
-  let status: PaymentTransactionStatus = "pending";
-  if (rawStatus === "paid" || rawStatus === "success") status = "paid";
-  else if (rawStatus === "failed") status = "failed";
-  else if (rawStatus === "expired") status = "expired";
-
-  return {
-    orderId: readString(data.orderId) || id,
-    fineId: readString(data.fineId),
-    studentId: readString(data.studentId),
-    sessionId: readString(data.sessionId),
-    nominal: readNumber(data.nominal),
-    status,
-    paidAt: toDate(data.paidAt),
-    createdAt: toDate(data.createdAt),
-    updatedAt: toDate(data.updatedAt),
-  };
-}
-
 // ─── Penyusunan Data Dashboard ────────────────────────────────────────────────
 
 function isWithinRange(date: Date, range: PeriodRange): boolean {
@@ -363,13 +339,13 @@ export function buildAslabDashboard(params: {
     isWithinRange(session.tanggal, range),
   );
 
+  // Selaras dengan siklus sesi 1x buka/tutup: sesi hanya dianggap berlangsung
+  // saat benar-benar dibuka (`open`) dan belum melewati jam selesai.
   const isOngoing = (session: DashboardSession) =>
-    session.status !== "closed" &&
-    session.jamMulai.getTime() <= nowMs &&
-    session.jamSelesai.getTime() >= nowMs;
+    session.status === "open" && session.jamSelesai.getTime() >= nowMs;
 
   const isUpcoming = (session: DashboardSession) =>
-    session.status !== "closed" && session.jamMulai.getTime() > nowMs;
+    session.status === "scheduled" && session.jamSelesai.getTime() >= nowMs;
 
   const isHistory = (session: DashboardSession) =>
     session.status === "closed" || session.jamSelesai.getTime() < nowMs;
@@ -467,7 +443,10 @@ export function buildAslabDashboard(params: {
     0,
   );
   const paidTransactions = periodTransactions.filter(
-    (transaction) => transaction.status === "paid",
+    (transaction) =>
+      transaction.transactionStatus === "success" ||
+      transaction.status === "paid" ||
+      transaction.status === "success",
   );
   const totalPaidTransactions = paidTransactions.reduce(
     (sum, transaction) => sum + transaction.nominal,

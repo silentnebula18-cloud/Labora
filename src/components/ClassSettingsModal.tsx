@@ -1,9 +1,6 @@
 import { useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,6 +14,7 @@ import { COLORS, RADIUS } from "../constants/theme";
 import { CLASS_LIMITS } from "../services/classService";
 import type { Laboratory } from "../types";
 import AppIcon from "./AppIcon";
+import BottomSheetModal from "./BottomSheetModal";
 import ClassCodeDropdown from "./ClassCodeDropdown";
 import SelectDropdown, { type DropdownOption } from "./SelectDropdown";
 
@@ -147,6 +145,8 @@ function ClassSettingsFormInner({
       <ScrollView
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        nestedScrollEnabled
+        contentContainerStyle={styles.scrollContent}
       >
         <Text style={styles.title}>
           {mode === "create" ? "Tambah Kelas" : "Ubah Kelas"}
@@ -339,54 +339,39 @@ export default function ClassSettingsModal({
   if (!visible) return null;
 
   return (
-    <Modal
+    <BottomSheetModal
       visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
+      onClose={() => {
+        if (!submitting) onClose();
+      }}
+      maxHeight="90%"
+      canDragBody={false}
     >
-      <KeyboardAvoidingView
-        style={styles.backdrop}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={submitting ? undefined : onClose}
-          accessibilityLabel="Tutup form kelas"
-        />
-
-        <ClassSettingsFormInner
-          key={
-            initialValues
-              ? `${initialValues.mataKuliah}-${initialValues.kodeKelas}`
-              : "new-class"
-          }
-          mode={mode}
-          initialValues={initialValues}
-          laboratories={laboratories}
-          submitting={submitting}
-          error={error}
-          onSubmit={onSubmit}
-          onClose={onClose}
-        />
-      </KeyboardAvoidingView>
-    </Modal>
+      <ClassSettingsFormInner
+        key={
+          initialValues
+            ? `${initialValues.mataKuliah}-${initialValues.kodeKelas}`
+            : "new-class"
+        }
+        mode={mode}
+        initialValues={initialValues}
+        laboratories={laboratories}
+        submitting={submitting}
+        error={error}
+        onSubmit={onSubmit}
+        onClose={onClose}
+      />
+    </BottomSheetModal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
-    justifyContent: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 24,
-  },
   card: {
-    backgroundColor: COLORS.card,
-    borderRadius: RADIUS.xl,
-    padding: 22,
-    maxHeight: "90%",
+    flexShrink: 1,
+    paddingHorizontal: 20,
+  },
+  scrollContent: {
+    paddingBottom: 20,
   },
   title: {
     fontSize: 17.5,

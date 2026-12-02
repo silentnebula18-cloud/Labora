@@ -17,6 +17,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import AppIcon from "../components/AppIcon";
 import { COLORS } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
+import { useKeyboardHeight } from "../hooks/useKeyboardHeight";
 
 interface FieldErrors {
   email?: string;
@@ -25,6 +26,7 @@ interface FieldErrors {
 
 export default function LoginScreen() {
   const { login } = useAuth();
+  const keyboardHeight = useKeyboardHeight();
 
   const passwordRef = useRef<any>(null);
 
@@ -81,10 +83,16 @@ export default function LoginScreen() {
       <StatusBar style="dark" />
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ScrollView
-          contentContainerStyle={styles.container}
+          contentContainerStyle={[
+            styles.container,
+            {
+              paddingBottom:
+                48 + (Platform.OS === "android" ? keyboardHeight : 0),
+            },
+          ]}
           keyboardShouldPersistTaps="handled"
         >
           <Text style={styles.title}>Labora</Text>

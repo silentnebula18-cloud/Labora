@@ -3,7 +3,6 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -11,10 +10,15 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import {
+  SafeAreaView,
+  useSafeAreaInsets,
+} from "react-native-safe-area-context";
 
 import AppIcon from "../../../components/AppIcon";
 import BottomNavBar from "../../../components/BottomNavBar";
+import BottomSheetModal from "../../../components/BottomSheetModal";
+import ClassMembersModal from "../../../components/ClassMembersModal";
 import ClassSettingsModal, {
   type ClassSettingsDraft,
 } from "../../../components/ClassSettingsModal";
@@ -37,6 +41,7 @@ import {
   type LaboratoryInput,
 } from "../../../services/laboratoryService";
 import type { ClassRecord, Laboratory } from "../../../types";
+import { formatRupiah } from "../../../utils/format";
 
 type TabKey = "labs" | "classes";
 type DeleteTarget =
@@ -44,12 +49,9 @@ type DeleteTarget =
   | { type: "class"; item: ClassRecord }
   | null;
 
-function formatRupiah(value: number): string {
-  return `Rp ${Math.round(value).toLocaleString("id-ID")}`;
-}
-
 export default function AslabLaboratoriumScreen() {
   const { user } = useAuth();
+  const insets = useSafeAreaInsets();
 
   const [tab, setTab] = useState<TabKey>("labs");
   const [search, setSearch] = useState("");
@@ -76,6 +78,15 @@ export default function AslabLaboratoriumScreen() {
 
   const [deleteTarget, setDeleteTarget] = useState<DeleteTarget>(null);
   const [deleting, setDeleting] = useState(false);
+  const [membersClassId, setMembersClassId] = useState<string | null>(null);
+
+  const activeMembersClass = useMemo(
+    () =>
+      membersClassId
+        ? (classes.find((item) => item.id === membersClassId) ?? null)
+        : null,
+    [classes, membersClassId],
+  );
 
   useEffect(() => {
     const unsubscribe = subscribeLaboratories(
@@ -231,19 +242,28 @@ export default function AslabLaboratoriumScreen() {
   return (
     <SafeAreaView
       style={styles.safe}
-      edges={["top", "left", "right", "bottom"]}
+      edges={["left", "right", "bottom"]}
     >
       <StatusBar style="dark" />
 
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={styles.content}
+        contentContainerStyle={[
+          styles.content,
+          { paddingTop: Math.max(insets.top + 14, 24) },
+        ]}
         showsVerticalScrollIndicator={false}
       >
         <View style={styles.headerBlock}>
-          <Text style={styles.title}>Laboratorium & Kelas</Text>
-          <Text style={styles.subtitle}>
-            Kelola data laboratorium, kelas praktikum, dan konfigurasi denda.
+          <Text style={styles.title} numberOfLines={1}>
+            Laboratorium & Kelas
+          </Text>
+          <Text
+            style={styles.subtitle}
+            numberOfLines={1}
+            ellipsizeMode="tail"
+          >
+            Kelola lab, kelas, dan aturan denda.
           </Text>
         </View>
 
@@ -565,6 +585,16 @@ export default function AslabLaboratoriumScreen() {
                 <View style={styles.cardActions}>
                   <Pressable
                     style={({ pressed }) => [
+                      styles.actionBtnPrimary,
+                      pressed && styles.pressed,
+                    ]}
+                    onPress={() => setMembersClassId(item.id)}
+                  >
+                    <AppIcon name="users" size={13} color={COLORS.primary} />
+                    <Text style={styles.actionText}>Anggota</Text>
+                  </Pressable>
+                  <Pressable
+                    style={({ pressed }) => [
                       styles.actionBtn,
                       pressed && styles.pressed,
                     ]}
@@ -634,57 +664,57 @@ export default function AslabLaboratoriumScreen() {
         }}
       />
 
-      <Modal
-        visible={!!deleteTarget}
-        transparent
-        animationType="fade"
-        onRequestClose={() => setDeleteTarget(null)}
-      >
-        <View style={styles.modalOverlay}>
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={deleting ? undefined : () => setDeleteTarget(null)}
-          />
-          <View style={styles.confirmCard}>
-            <Text style={styles.confirmTitle}>
-              {deleteTarget?.type === "lab"
-                ? "Hapus Laboratorium?"
-                : "Hapus Kelas?"}
-            </Text>
-            <Text style={styles.confirmDesc}>
-              {deleteTarget?.type === "lab"
-                ? `${deleteTarget.lab.nama} akan dihapus dari Firestore.`
-                : deleteTarget?.type === "class"
-                  ? `${deleteTarget.item.mataKuliah} • ${deleteTarget.item.kodeKelas} beserta data anggotanya akan dihapus.`
-                  : ""}
-            </Text>
+      <ClassMembersModal
+        visible={!!activeMembersClass}
+        classItem={activeMembersClass}
+        onClose={() => setMembersClassId(null)}
+      />
 
-            <View style={styles.confirmActionRow}>
-              <Pressable
-                style={[styles.confirmBtn, styles.confirmCancelBtn]}
-                onPress={() => setDeleteTarget(null)}
-                disabled={deleting}
-              >
-                <Text style={styles.confirmCancelText}>Batal</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.confirmBtn, styles.confirmDeleteBtn]}
-                onPress={handleConfirmDelete}
-                disabled={deleting}
-              >
-                {deleting ? (
-                  <ActivityIndicator
-                    size="small"
-                    color={COLORS.textOnPrimary}
-                  />
-                ) : (
-                  <Text style={styles.confirmDeleteText}>Hapus</Text>
-                )}
-              </Pressable>
-            </View>
+      <BottomSheetModal
+        visible={!!deleteTarget}
+        onClose={() => {
+          if (!deleting) setDeleteTarget(null);
+        }}
+      >
+        <View style={styles.confirmCard}>
+          <Text style={styles.confirmTitle}>
+            {deleteTarget?.type === "lab"
+              ? "Hapus Laboratorium?"
+              : "Hapus Kelas?"}
+          </Text>
+          <Text style={styles.confirmDesc}>
+            {deleteTarget?.type === "lab"
+              ? `${deleteTarget.lab.nama} akan dihapus dari Firestore.`
+              : deleteTarget?.type === "class"
+                ? `${deleteTarget.item.mataKuliah} • ${deleteTarget.item.kodeKelas} beserta data anggotanya akan dihapus.`
+                : ""}
+          </Text>
+
+          <View style={styles.confirmActionRow}>
+            <Pressable
+              style={[styles.confirmBtn, styles.confirmCancelBtn]}
+              onPress={() => setDeleteTarget(null)}
+              disabled={deleting}
+            >
+              <Text style={styles.confirmCancelText}>Batal</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.confirmBtn, styles.confirmDeleteBtn]}
+              onPress={handleConfirmDelete}
+              disabled={deleting}
+            >
+              {deleting ? (
+                <ActivityIndicator
+                  size="small"
+                  color={COLORS.textOnPrimary}
+                />
+              ) : (
+                <Text style={styles.confirmDeleteText}>Hapus</Text>
+              )}
+            </Pressable>
           </View>
         </View>
-      </Modal>
+      </BottomSheetModal>
       <BottomNavBar role="aslab" activeTab="kelas" />
     </SafeAreaView>
   );
@@ -701,7 +731,7 @@ const styles = StyleSheet.create({
     paddingBottom: 28,
   },
   headerBlock: {
-    marginBottom: 14,
+    marginBottom: 16,
   },
   backRow: {
     flexDirection: "row",
@@ -709,9 +739,9 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   title: {
-    fontSize: 19,
+    fontSize: 20,
     fontWeight: "700",
-    lineHeight: 24,
+    lineHeight: 26,
     color: COLORS.textPrimary,
     letterSpacing: -0.3,
   },
@@ -719,13 +749,12 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     lineHeight: 18,
     color: COLORS.textSecondary,
-    marginTop: 2,
-    marginLeft: 28,
+    marginTop: 3,
   },
   navRow: {
     flexDirection: "row",
-    gap: 10,
-    marginBottom: 12,
+    gap: 12,
+    marginBottom: 14,
   },
   navBtn: {
     flex: 1,
@@ -763,9 +792,9 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     backgroundColor: COLORS.segmentedTrack,
     borderRadius: RADIUS.md,
-    padding: 3,
-    gap: 3,
-    marginBottom: 12,
+    padding: 4,
+    gap: 4,
+    marginBottom: 14,
   },
   segmentBtn: {
     flex: 1,
@@ -786,7 +815,7 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   actionRow: {
-    marginBottom: 10,
+    marginBottom: 12,
   },
   addButton: {
     flexDirection: "row",
@@ -811,7 +840,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
     paddingHorizontal: 14,
     minHeight: 44,
-    marginBottom: 14,
+    marginBottom: 16,
     gap: 10,
   },
   searchInput: {
@@ -885,9 +914,9 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.lg,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: 14,
-    marginBottom: 10,
-    gap: 6,
+    padding: 16,
+    marginBottom: 12,
+    gap: 8,
   },
   cardHeader: {
     flexDirection: "row",
@@ -946,26 +975,26 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.md,
     borderWidth: 1,
     borderColor: COLORS.border,
-    padding: 10,
-    marginTop: 4,
+    padding: 12,
+    marginTop: 6,
   },
   statItem: {
     flex: 1,
     minWidth: 0,
-    gap: 1,
+    gap: 2,
   },
   statDivider: {
     width: 1,
     alignSelf: "stretch",
     backgroundColor: COLORS.border,
-    marginHorizontal: 8,
+    marginHorizontal: 10,
   },
   statLabel: {
-    fontSize: 10.5,
+    fontSize: 11,
     color: COLORS.textSecondary,
   },
   statValue: {
-    fontSize: 12,
+    fontSize: 12.5,
     fontWeight: "700",
     color: COLORS.textPrimary,
   },
@@ -973,11 +1002,22 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "flex-end",
     alignItems: "center",
-    marginTop: 6,
-    paddingTop: 10,
+    marginTop: 8,
+    paddingTop: 12,
     borderTopWidth: 1,
     borderTopColor: COLORS.divider,
     gap: 8,
+  },
+  actionBtnPrimary: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    paddingVertical: 6,
+    paddingHorizontal: 11,
+    borderRadius: RADIUS.sm,
+    backgroundColor: COLORS.primarySoft,
+    borderWidth: 1,
+    borderColor: COLORS.primaryBorder,
   },
   actionBtn: {
     paddingVertical: 6,
@@ -1004,16 +1044,9 @@ const styles = StyleSheet.create({
   pressed: {
     opacity: 0.85,
   },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
-    justifyContent: "center",
-    padding: 22,
-  },
   confirmCard: {
-    backgroundColor: COLORS.card,
-    borderRadius: RADIUS.xl,
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingBottom: 6,
   },
   confirmTitle: {
     fontSize: 17,

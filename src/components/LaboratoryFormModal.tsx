@@ -2,9 +2,6 @@ import * as Location from "expo-location";
 import { useState } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -26,6 +23,7 @@ import {
   promptEnableLocationServices,
 } from "../services/locationService";
 import AppIcon from "./AppIcon";
+import BottomSheetModal from "./BottomSheetModal";
 
 interface LaboratoryFormModalProps {
   visible: boolean;
@@ -139,6 +137,8 @@ function LaboratoryFormInner({
       <ScrollView
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
+        nestedScrollEnabled
+        contentContainerStyle={styles.scrollContent}
       >
         <Text style={styles.title}>
           {mode === "create" ? "Tambah Laboratorium" : "Ubah Laboratorium"}
@@ -221,68 +221,9 @@ function LaboratoryFormInner({
         </View>
 
         <View style={styles.fieldGroup}>
-          <View style={styles.labelWithAction}>
-            <Text style={styles.label}>
-              Koordinat titik pusat <Text style={styles.req}>*</Text>
-            </Text>
-            <Pressable
-              style={({ pressed }) => [
-                styles.gpsBtn,
-                pressed && { opacity: 0.85 },
-                gpsLoading && { opacity: 0.6 },
-              ]}
-              onPress={handleGetCurrentLocation}
-              disabled={gpsLoading || submitting}
-            >
-              {gpsLoading ? (
-                <ActivityIndicator size="small" color={COLORS.primary} />
-              ) : (
-                <>
-                  <AppIcon name="location" size={14} color={COLORS.primary} />
-                  <Text style={styles.gpsBtnText}>Ambil GPS saat ini</Text>
-                </>
-              )}
-            </Pressable>
-          </View>
-
-          {gpsError && (
-            <View style={styles.gpsErrorBox}>
-              <Text style={styles.gpsErrorText}>{gpsError}</Text>
-              <View style={styles.gpsErrorActionRow}>
-                {gpsError.toLowerCase().includes("izin") ? (
-                  <Pressable
-                    style={styles.gpsErrorActionBtn}
-                    onPress={openLocationSettings}
-                    hitSlop={6}
-                  >
-                    <Text style={styles.gpsErrorActionText}>
-                      Buka Pengaturan
-                    </Text>
-                  </Pressable>
-                ) : gpsError.toLowerCase().includes("aktif") ? (
-                  <Pressable
-                    style={styles.gpsErrorActionBtn}
-                    onPress={async () => {
-                      const on = await promptEnableLocationServices();
-                      if (on) void handleGetCurrentLocation();
-                    }}
-                    hitSlop={6}
-                  >
-                    <Text style={styles.gpsErrorActionText}>Nyalakan GPS</Text>
-                  </Pressable>
-                ) : null}
-                <Pressable
-                  style={styles.gpsErrorActionBtnSecondary}
-                  onPress={handleGetCurrentLocation}
-                  hitSlop={6}
-                >
-                  <Text style={styles.gpsErrorActionTextSecondary}>
-                    Coba lagi
-                  </Text>
-                </Pressable>
-              </View>
-            </View>
-          )}
+          <Text style={styles.label}>
+            Koordinat titik pusat <Text style={styles.req}>*</Text>
+          </Text>
 
           <View style={styles.coordRow}>
             <View style={styles.coordCol}>
@@ -325,6 +266,65 @@ function LaboratoryFormInner({
               )}
             </View>
           </View>
+
+          <Pressable
+            style={({ pressed }) => [
+              styles.gpsBtn,
+              pressed && styles.gpsBtnPressed,
+              gpsLoading && { opacity: 0.6 },
+            ]}
+            onPress={handleGetCurrentLocation}
+            disabled={gpsLoading || submitting}
+            accessibilityRole="button"
+          >
+            {gpsLoading ? (
+              <ActivityIndicator size="small" color={COLORS.primary} />
+            ) : (
+              <>
+                <AppIcon name="location" size={16} color={COLORS.primary} />
+                <Text style={styles.gpsBtnText}>Ambil GPS Saat Ini</Text>
+              </>
+            )}
+          </Pressable>
+
+          {gpsError && (
+            <View style={styles.gpsErrorBox}>
+              <Text style={styles.gpsErrorText}>{gpsError}</Text>
+              <View style={styles.gpsErrorActionRow}>
+                {gpsError.toLowerCase().includes("izin") ? (
+                  <Pressable
+                    style={styles.gpsErrorActionBtn}
+                    onPress={openLocationSettings}
+                    hitSlop={6}
+                  >
+                    <Text style={styles.gpsErrorActionText}>
+                      Buka Pengaturan
+                    </Text>
+                  </Pressable>
+                ) : gpsError.toLowerCase().includes("aktif") ? (
+                  <Pressable
+                    style={styles.gpsErrorActionBtn}
+                    onPress={async () => {
+                      const on = await promptEnableLocationServices();
+                      if (on) void handleGetCurrentLocation();
+                    }}
+                    hitSlop={6}
+                  >
+                    <Text style={styles.gpsErrorActionText}>Nyalakan GPS</Text>
+                  </Pressable>
+                ) : null}
+                <Pressable
+                  style={styles.gpsErrorActionBtnSecondary}
+                  onPress={handleGetCurrentLocation}
+                  hitSlop={6}
+                >
+                  <Text style={styles.gpsErrorActionTextSecondary}>
+                    Coba lagi
+                  </Text>
+                </Pressable>
+              </View>
+            </View>
+          )}
         </View>
 
         <View style={styles.fieldGroup}>
@@ -413,53 +413,38 @@ export default function LaboratoryFormModal({
   if (!visible) return null;
 
   return (
-    <Modal
+    <BottomSheetModal
       visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
+      onClose={() => {
+        if (!submitting) onClose();
+      }}
+      maxHeight="90%"
+      canDragBody={false}
     >
-      <KeyboardAvoidingView
-        style={styles.backdrop}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={submitting ? undefined : onClose}
-          accessibilityLabel="Tutup form laboratorium"
-        />
-
-        <LaboratoryFormInner
-          key={
-            initialValues
-              ? `${initialValues.nama}-${initialValues.latitude}`
-              : "new"
-          }
-          mode={mode}
-          initialValues={initialValues}
-          submitting={submitting}
-          error={error}
-          onSubmit={onSubmit}
-          onClose={onClose}
-        />
-      </KeyboardAvoidingView>
-    </Modal>
+      <LaboratoryFormInner
+        key={
+          initialValues
+            ? `${initialValues.nama}-${initialValues.latitude}`
+            : "new"
+        }
+        mode={mode}
+        initialValues={initialValues}
+        submitting={submitting}
+        error={error}
+        onSubmit={onSubmit}
+        onClose={onClose}
+      />
+    </BottomSheetModal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
-    justifyContent: "center",
-    paddingHorizontal: 20,
-    paddingVertical: 24,
-  },
   card: {
-    backgroundColor: COLORS.card,
-    borderRadius: RADIUS.xl,
-    padding: 22,
-    maxHeight: "90%",
+    flexShrink: 1,
+    paddingHorizontal: 20,
+  },
+  scrollContent: {
+    paddingBottom: 20,
   },
   title: {
     fontSize: 17.5,
@@ -538,23 +523,24 @@ const styles = StyleSheet.create({
     marginTop: 4,
     lineHeight: 16,
   },
-  labelWithAction: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 6,
-  },
   gpsBtn: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
     backgroundColor: COLORS.primarySoft,
-    borderRadius: RADIUS.sm,
-    paddingHorizontal: 9,
-    paddingVertical: 5,
-    gap: 5,
+    borderWidth: 1.5,
+    borderColor: COLORS.primary,
+    borderRadius: RADIUS.md,
+    paddingHorizontal: 14,
+    paddingVertical: 11,
+    gap: 8,
+    marginTop: 10,
+  },
+  gpsBtnPressed: {
+    opacity: 0.82,
   },
   gpsBtnText: {
-    fontSize: 11.5,
+    fontSize: 13,
     fontWeight: "700",
     color: COLORS.primary,
   },
@@ -562,7 +548,7 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.dangerBg,
     borderRadius: RADIUS.md,
     padding: 11,
-    marginBottom: 10,
+    marginTop: 10,
     borderWidth: 1,
     borderColor: COLORS.dangerBorder,
   },

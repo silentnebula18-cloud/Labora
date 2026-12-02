@@ -18,6 +18,7 @@ import {
 import { SafeAreaView } from "react-native-safe-area-context";
 
 import { COLORS, RADIUS } from "../constants/theme";
+import { useKeyboardHeight } from "../hooks/useKeyboardHeight";
 import { subscribeLaboratories } from "../services/laboratoryService";
 import type { ScheduleInput } from "../services/sessionService";
 import type { ClassRecord, Laboratory } from "../types";
@@ -110,62 +111,64 @@ export default function ScheduleFormModal({
         )
       : buildDateWithTime(defaultDate, 9, 40),
   );
-  const [ruang, setRuang] = useState(initialValues?.ruang ?? "");
   const [laboratories, setLaboratories] = useState<Laboratory[]>([]);
   const [errors, setErrors] = useState<FieldErrors>({});
 
   const [activePicker, setActivePicker] = useState<
     "tanggal" | "jamMulai" | "jamSelesai" | null
   >(null);
+  const keyboardHeight = useKeyboardHeight(visible);
 
   useEffect(() => {
     const unsubscribe = subscribeLaboratories((items) => {
-      const active = items.filter((lab) => lab.aktif !== false);
-      setLaboratories(active);
+      setLaboratories(items);
     });
     return unsubscribe;
   }, []);
 
   const effectiveClassId = classId || classes[0]?.id || "";
 
+  const selectedClass = useMemo(
+    () => classes.find((c) => c.id === effectiveClassId) ?? null,
+    [classes, effectiveClassId],
+  );
+
   const classOptions: DropdownOption[] = useMemo(
     () =>
       classes.map((c) => ({
         value: c.id,
         label: `${c.mataKuliah} · ${c.kodeKelas}`,
+        subtitle: c.ruang || undefined,
         badge: c.kodeKelas,
       })),
     [classes],
   );
 
-  const labOptions: DropdownOption[] = useMemo(() => {
-    const baseOptions: DropdownOption[] = laboratories.map((lab) => ({
-      value: lab.nama,
-      label: lab.nama,
-      subtitle: `Radius ${lab.radius} meter · ${lab.alamat}`,
-    }));
-    const trimmedRuang = ruang.trim();
-    if (
-      trimmedRuang &&
-      !baseOptions.some(
-        (opt) => opt.value.trim().toLowerCase() === trimmedRuang.toLowerCase(),
-      )
-    ) {
-      baseOptions.unshift({
-        value: trimmedRuang,
-        label: trimmedRuang,
-      });
-    }
-    return baseOptions;
-  }, [laboratories, ruang]);
-
   const selectedLabRecord = useMemo(() => {
-    const clean = ruang.trim().toLowerCase();
-    if (!clean) return null;
+    if (selectedClass?.labId) {
+      const byId = laboratories.find((l) => l.id === selectedClass.labId);
+      if (byId) return byId;
+    }
+    const roomCandidate = (
+      selectedClass?.ruang ||
+      (mode === "edit" ? initialValues?.ruang : "") ||
+      ""
+    )
+      .trim()
+      .toLowerCase();
+    if (!roomCandidate) return null;
     return (
-      laboratories.find((l) => l.nama.trim().toLowerCase() === clean) ?? null
+      laboratories.find(
+        (l) => l.nama.trim().toLowerCase() === roomCandidate,
+      ) ?? null
     );
-  }, [laboratories, ruang]);
+  }, [laboratories, selectedClass, mode, initialValues?.ruang]);
+
+  const resolvedRuang = (
+    selectedLabRecord?.nama ||
+    selectedClass?.ruang?.trim() ||
+    (mode === "edit" ? (initialValues?.ruang ?? "").trim() : "")
+  ).trim();
 
   function applySelectedDate(nextDate: Date) {
     const cleanDate = buildDateWithTime(nextDate, 0, 0);
@@ -285,8 +288,9 @@ export default function ScheduleFormModal({
         "Durasi wajib 2 jam pada rentang 07.40–20.10 WIB";
     }
 
-    if (!ruang.trim()) {
-      nextErrors.ruang = "Laboratorium wajib dipilih";
+    if (!resolvedRuang) {
+      nextErrors.ruang =
+        "Laboratorium kelas ini belum diatur. Hubungi Aslab untuk mengatur lab kelas.";
     }
 
     setErrors(nextErrors);
@@ -311,7 +315,7 @@ export default function ScheduleFormModal({
       tanggal: normalizedTanggal,
       jamMulai: normalizedJamMulai,
       jamSelesai: normalizedJamSelesai,
-      ruang: ruang.trim(),
+      ruang: resolvedRuang,
     });
   }
 
@@ -327,7 +331,7 @@ export default function ScheduleFormModal({
       <SafeAreaView style={styles.safe}>
         <KeyboardAvoidingView
           style={{ flex: 1 }}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
+          behavior={Platform.OS === "ios" ? "padding" : undefined}
         >
           {/* Header Sesuai Layar `Buat sesi baru` */}
           <View style={styles.header}>
@@ -350,7 +354,13 @@ export default function ScheduleFormModal({
 
           <ScrollView
             style={{ flex: 1 }}
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={[
+              styles.scrollContent,
+              {
+                paddingBottom:
+                  36 + (Platform.OS === "android" ? keyboardHeight : 0),
+              },
+            ]}
             keyboardShouldPersistTaps="handled"
             showsVerticalScrollIndicator={false}
           >
@@ -370,10 +380,10 @@ export default function ScheduleFormModal({
               options={classOptions}
               onChange={(val) => {
                 setClassId(val);
-                setErrors((c) => ({ ...c, classId: undefined }));
+                setErrors((c) => ({ ...c, classId: undefined, ruang: undefined }));
               }}
               placeholder="Pilih kelas praktikum"
-              emptyText="Buat kelas terlebih dahulu di menu Kelas"
+              emptyText="Belum ada kelas yang ditugaskan oleh Aslab"
               disabled={submitting}
               hasError={!!errors.classId}
             />
@@ -513,22 +523,26 @@ export default function ScheduleFormModal({
               <Text style={styles.errorText}>{errors.jamSelesai}</Text>
             )}
 
-            {/* 5. Laboratorium (Dropdown dari Koleksi Laboratories) */}
-            <Text style={styles.label}>
-              Laboratorium <Text style={styles.req}>*</Text>
-            </Text>
-            <SelectDropdown
-              value={ruang}
-              options={labOptions}
-              onChange={(val) => {
-                setRuang(val);
-                setErrors((c) => ({ ...c, ruang: undefined }));
-              }}
-              placeholder="Pilih laboratorium"
-              emptyText="Belum ada laboratorium aktif di menu Kelola Lab"
-              disabled={submitting}
-              hasError={!!errors.ruang}
-            />
+            {/* 5. Laboratorium (Read-only — mengikuti pengaturan kelas oleh Aslab) */}
+            <Text style={styles.label}>Laboratorium</Text>
+            <View
+              style={[
+                styles.readonlyBox,
+                errors.ruang && styles.inputError,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.readonlyText,
+                  !resolvedRuang && styles.readonlyPlaceholder,
+                ]}
+                numberOfLines={1}
+                ellipsizeMode="tail"
+              >
+                {resolvedRuang || "Belum diatur oleh Aslab"}
+              </Text>
+              <AppIcon name="lock" size={16} color={COLORS.textSecondary} />
+            </View>
             {errors.ruang && (
               <Text style={styles.errorText}>{errors.ruang}</Text>
             )}
@@ -694,6 +708,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 8,
     borderWidth: 1,
     borderColor: COLORS.border,
     borderRadius: RADIUS.md,
@@ -702,9 +717,14 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.surfaceSubtle,
   },
   readonlyText: {
+    flex: 1,
     fontSize: 13,
     color: COLORS.textSecondary,
     fontWeight: "500",
+  },
+  readonlyPlaceholder: {
+    color: COLORS.textMuted,
+    fontWeight: "400",
   },
   noteRow: {
     flexDirection: "row",
