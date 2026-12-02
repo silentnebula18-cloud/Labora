@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { COLORS, RADIUS } from "../constants/theme";
+import { useKeyboardHeight } from "../hooks/useKeyboardHeight";
 
 interface BottomSheetModalProps {
   visible: boolean;
@@ -43,6 +44,7 @@ export default function BottomSheetModal({
   canDragBody = true,
 }: BottomSheetModalProps) {
   const insets = useSafeAreaInsets();
+  const keyboardHeight = useKeyboardHeight(visible);
   const [translateY] = useState(() => new Animated.Value(260));
 
   useEffect(() => {
@@ -146,7 +148,15 @@ export default function BottomSheetModal({
       statusBarTranslucent
       onRequestClose={animateClose}
     >
-      <View style={styles.overlay}>
+      <View
+        style={[
+          styles.overlay,
+          {
+            paddingTop: Math.max(insets.top + 16, 24),
+            paddingBottom: keyboardHeight,
+          },
+        ]}
+      >
         <Pressable
           style={styles.backdrop}
           onPress={animateClose}
@@ -158,8 +168,9 @@ export default function BottomSheetModal({
           style={[
             styles.sheet,
             {
-              maxHeight,
-              paddingBottom: Math.max(insets.bottom, 20),
+              maxHeight: keyboardHeight > 0 ? "100%" : maxHeight,
+              paddingBottom:
+                keyboardHeight > 0 ? 12 : Math.max(insets.bottom, 20),
               transform: [{ translateY }],
             },
             contentStyle,
@@ -201,6 +212,8 @@ const styles = StyleSheet.create({
     borderTopRightRadius: RADIUS.xl,
     borderTopWidth: 1,
     borderTopColor: COLORS.border,
+    flexShrink: 1,
+    overflow: "hidden",
   },
   handleWrap: {
     alignItems: "center",

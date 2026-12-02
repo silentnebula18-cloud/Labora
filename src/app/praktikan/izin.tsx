@@ -22,6 +22,7 @@ import SelectDropdown, {
 import { COLORS, RADIUS } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 import { useSession } from "../../context/SessionContext";
+import { useKeyboardHeight } from "../../hooks/useKeyboardHeight";
 import {
   analyzeSentiment,
   normalizeConfidencePercentage,
@@ -87,6 +88,7 @@ export default function IzinPraktikanScreen() {
   }>();
   const { user } = useAuth();
   const { studentSessions, myAttendances } = useSession();
+  const keyboardHeight = useKeyboardHeight();
 
   const attendedSessionIds = useMemo(
     () => new Set(myAttendances.map((a) => a.sessionId)),
@@ -295,12 +297,18 @@ export default function IzinPraktikanScreen() {
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         {activeTab === "form" ? (
           <ScrollView
             style={{ flex: 1 }}
-            contentContainerStyle={styles.scrollContent}
+            contentContainerStyle={[
+              styles.scrollContent,
+              {
+                paddingBottom:
+                  36 + (Platform.OS === "android" ? keyboardHeight : 0),
+              },
+            ]}
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
           >

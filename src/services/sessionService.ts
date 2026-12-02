@@ -123,6 +123,9 @@ function readStringList(value: unknown): string[] {
 }
 
 function readOptionalNumber(value: unknown): number | undefined {
+  if (value === null || value === undefined || value === "") {
+    return undefined;
+  }
   const parsed = typeof value === "number" ? value : Number(value);
   return Number.isFinite(parsed) ? parsed : undefined;
 }
@@ -1323,6 +1326,97 @@ export function subscribeStudentSessionAttendance(
   );
 }
 
+async function resolveFreshSessionForFine(
+  session: SessionWithMeta,
+): Promise<SessionWithMeta> {
+  try {
+    const snap = await getDoc(doc(db, "sessions", session.id));
+    if (!snap.exists()) return session;
+    const data = snap.data() as Record<string, unknown>;
+    const freshOpenedAt = toDate(data.openedAt);
+    const freshGrace = readOptionalNumber(data.gracePeriodMinutes);
+    const freshFineAmount = readOptionalNumber(data.fineAmount);
+    return {
+      ...session,
+      openedAt: freshOpenedAt ?? session.openedAt ?? null,
+      gracePeriodMinutes: freshGrace ?? session.gracePeriodMinutes,
+      fineAmount: freshFineAmount ?? session.fineAmount,
+    };
+  } catch {
+    return session;
+  }
+}
+
+/**
+ * Pastikan presensi berstatus `late` yang belum tertaut `fineId` memiliki
+ * dokumen tagihan di `fines/{sessionId}_{studentId}` dan tautkan `fineId`-nya.
+ * Idempoten: aman dipanggil ulang jika pembuatan denda sebelumnya sempat gagal.
+ */
+export async function ensureLateFineForAttendance(
+  session: SessionWithMeta,
+  attendance: Attendance,
+  studentInfo?: { nama?: string; nim?: string },
+): Promise<string | null> {
+  if (attendance.latenessStatus !== "late") return null;
+  if (attendance.fineId) return attendance.fineId;
+
+  const freshSession = await resolveFreshSessionForFine(session);
+  const studentName =
+    studentInfo?.nama?.trim() ||
+    users.find((u) => u.id === attendance.studentId)?.nama ||
+    "Praktikan";
+  const studentNim =
+    studentInfo?.nim?.trim() ||
+    users.find((u) => u.id === attendance.studentId)?.nim ||
+    "—";
+
+  const parsedWaktuHadir = new Date(attendance.waktuHadir);
+  const waktuHadir = Number.isNaN(parsedWaktuHadir.getTime())
+    ? new Date()
+    : parsedWaktuHadir;
+  const gracePeriodMinutes = resolveGracePeriodMinutes(
+    freshSession.gracePeriodMinutes,
+  );
+  const lateMinutes =
+    typeof attendance.lateMinutes === "number" &&
+    Number.isFinite(attendance.lateMinutes)
+      ? attendance.lateMinutes
+      : 0;
+
+  const fineId = await createLateFine({
+    session: freshSession,
+    studentId: attendance.studentId,
+    nama: studentName,
+    nim: studentNim,
+    waktuHadir,
+    lateMinutes,
+    gracePeriodMinutes,
+  });
+
+  const attendanceRef = doc(
+    db,
+    "sessions",
+    session.id,
+    "attendance",
+    attendance.studentId,
+  );
+  await updateDoc(attendanceRef, { fineId }).catch((err) => {
+    console.warn("[sessionService] update attendance fineId error:", err);
+  });
+
+  const existingIdx = _attendances.findIndex(
+    (a) => a.sessionId === session.id && a.studentId === attendance.studentId,
+  );
+  if (existingIdx !== -1) {
+    _attendances[existingIdx] = {
+      ..._attendances[existingIdx],
+      fineId,
+    };
+  }
+
+  return fineId;
+}
+
 /**
  * Catat presensi praktikan pada sesi yang sedang dibuka (`status === "open"`) ke Firestore (SRS 007).
  * - Menolak presensi ganda (SRS 007)
@@ -1395,14 +1489,17 @@ export async function markAttendance(
     users.find((u) => u.id === studentId)?.nim ||
     "—";
 
-  // Perhitungan keterlambatan dihitung dari waktu Asprak membuka sesi (`openedAt`) + grace period (SRS 020)
+  // Ambil snapshot sesi terbaru dari Firestore agar `openedAt`, `gracePeriodMinutes`,
+  // dan `fineAmount` selalu akurat sebelum menghitung keterlambatan (SRS 020).
+  const freshSession = await resolveFreshSessionForFine(session);
   const gracePeriodMinutes = resolveGracePeriodMinutes(
-    session.gracePeriodMinutes,
+    freshSession.gracePeriodMinutes,
   );
   const sessionStartReference =
-    session.openedAt instanceof Date && !Number.isNaN(session.openedAt.getTime())
-      ? session.openedAt
-      : session.jamMulai;
+    freshSession.openedAt instanceof Date &&
+    !Number.isNaN(freshSession.openedAt.getTime())
+      ? freshSession.openedAt
+      : freshSession.jamMulai;
   const lateness = computeLateness(
     nowDate,
     sessionStartReference,
@@ -1431,7 +1528,7 @@ export async function markAttendance(
   if (lateness.isLate) {
     try {
       fineId = await createLateFine({
-        session,
+        session: freshSession,
         studentId,
         nama: studentName,
         nim: studentNim,

@@ -421,22 +421,31 @@ export default function HomeAsisten() {
                 styles.labShortcutItem,
                 pressed && styles.pressed,
               ]}
-              onPress={() => router.push("/asisten/laboratorium" as any)}
+              onPress={() => setActiveTab("izin")}
             >
               <View style={styles.labShortcutCircle}>
                 <AppIcon
-                  name="laptop-minimal"
+                  name="file-text"
                   size={22}
                   color={COLORS.textOnPrimary}
                   strokeWidth={2.05}
                 />
+                {pendingPermissionsCount > 0 && (
+                  <View style={styles.labShortcutBadge}>
+                    <Text style={styles.labShortcutBadgeText}>
+                      {pendingPermissionsCount > 9
+                        ? "9+"
+                        : pendingPermissionsCount}
+                    </Text>
+                  </View>
+                )}
               </View>
               <Text
                 style={styles.labShortcutLabel}
                 numberOfLines={1}
                 ellipsizeMode="tail"
               >
-                Kelola Lab
+                Tinjau Izin
               </Text>
             </Pressable>
 
@@ -963,6 +972,26 @@ const styles = StyleSheet.create({
     backgroundColor: COLORS.primary,
     alignItems: "center",
     justifyContent: "center",
+    position: "relative",
+  },
+  labShortcutBadge: {
+    position: "absolute",
+    top: -3,
+    right: -3,
+    minWidth: 19,
+    height: 19,
+    borderRadius: 10,
+    paddingHorizontal: 4,
+    backgroundColor: COLORS.dangerText,
+    borderWidth: 2,
+    borderColor: COLORS.surfaceSubtle,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  labShortcutBadgeText: {
+    color: COLORS.textOnPrimary,
+    fontSize: 10,
+    fontWeight: "800",
   },
   labShortcutLabel: {
     fontSize: 12,

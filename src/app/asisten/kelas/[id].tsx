@@ -3,9 +3,7 @@ import { StatusBar } from "expo-status-bar";
 import { useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
   Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,6 +15,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 
 import AppIcon from "../../../components/AppIcon";
 import BottomNavBar from "../../../components/BottomNavBar";
+import BottomSheetModal from "../../../components/BottomSheetModal";
 import ClassFormModal from "../../../components/ClassFormModal";
 import ScheduleFormModal from "../../../components/ScheduleFormModal";
 import { COLORS, RADIUS } from "../../../constants/theme";
@@ -421,7 +420,7 @@ export default function KelasDetailScreen() {
             </Text>
           </View>
 
-          {isClassAssistant && (
+          {canManageMembers && (
             <View style={styles.classActionRow}>
               <Pressable
                 style={({ pressed }) => [
@@ -786,75 +785,71 @@ export default function KelasDetailScreen() {
       )}
 
       {/* Modal Tambah Praktikan (NIM) */}
-      <Modal
+      <BottomSheetModal
         visible={addVisible}
-        transparent
-        animationType="fade"
-        onRequestClose={() => {
+        onClose={() => {
           if (!adding) setAddVisible(false);
         }}
+        canDragBody={false}
       >
-        <KeyboardAvoidingView
-          style={styles.modalBackdrop}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
+        <ScrollView
+          style={{ flexShrink: 1 }}
+          contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: 20 }}
+          keyboardShouldPersistTaps="handled"
+          nestedScrollEnabled
+          showsVerticalScrollIndicator={false}
         >
-          <Pressable
-            style={StyleSheet.absoluteFill}
-            onPress={adding ? undefined : () => setAddVisible(false)}
-          />
-          <View style={styles.modalCard}>
-            <Text style={styles.modalTitle}>Tambah Praktikan</Text>
-            <Text style={styles.modalSubtitle}>
-              Masukkan 14 digit NIM mahasiswa yang sudah memiliki akun Labora.
-            </Text>
+          <Text style={styles.modalTitle}>Tambah Praktikan</Text>
+          <Text style={styles.modalSubtitle}>
+            Masukkan 14 digit NIM mahasiswa yang sudah memiliki akun Labora.
+          </Text>
 
-            {addError && (
-              <View style={styles.errorBox}>
-                <Text style={styles.errorBoxText}>{addError}</Text>
-              </View>
-            )}
-
-            <Text style={styles.fieldLabel}>
-              NIM mahasiswa <Text style={styles.requiredMark}>*</Text>
-            </Text>
-            <TextInput
-              style={[styles.input, addError && styles.inputError]}
-              value={addNim}
-              onChangeText={(t) => {
-                setAddNim(t.replace(/[^\d]/g, "").slice(0, 14));
-                setAddError(null);
-              }}
-              placeholder="Contoh: 24060122140001"
-              placeholderTextColor={COLORS.textMuted}
-              selectionColor={COLORS.primary}
-              keyboardType="number-pad"
-              maxLength={14}
-              editable={!adding}
-            />
-
-            <View style={styles.modalActions}>
-              <Pressable
-                style={styles.cancelBtn}
-                onPress={() => setAddVisible(false)}
-                disabled={adding}
-              >
-                <Text style={styles.cancelBtnText}>Batal</Text>
-              </Pressable>
-              <Pressable
-                style={[styles.confirmBtn, adding && { opacity: 0.7 }]}
-                onPress={handleAddMember}
-                disabled={adding}
-              >
-                {adding ? (
-                  <ActivityIndicator color={COLORS.textOnPrimary} />
-                ) : (
-                  <Text style={styles.confirmBtnText}>Tambah</Text>
-                )}
-              </Pressable>
+          {addError && (
+            <View style={styles.errorBox}>
+              <Text style={styles.errorBoxText}>{addError}</Text>
             </View>
+          )}
+
+          <Text style={styles.fieldLabel}>
+            NIM mahasiswa <Text style={styles.requiredMark}>*</Text>
+          </Text>
+          <TextInput
+            style={[styles.input, addError && styles.inputError]}
+            value={addNim}
+            onChangeText={(t) => {
+              setAddNim(t.replace(/[^\d]/g, "").slice(0, 14));
+              setAddError(null);
+            }}
+            placeholder="Contoh: 24060122140001"
+            placeholderTextColor={COLORS.textMuted}
+            selectionColor={COLORS.primary}
+            keyboardType="number-pad"
+            maxLength={14}
+            editable={!adding}
+          />
+
+          <View style={styles.modalActions}>
+            <Pressable
+              style={styles.cancelBtn}
+              onPress={() => setAddVisible(false)}
+              disabled={adding}
+            >
+              <Text style={styles.cancelBtnText}>Batal</Text>
+            </Pressable>
+            <Pressable
+              style={[styles.confirmBtn, adding && { opacity: 0.7 }]}
+              onPress={handleAddMember}
+              disabled={adding}
+            >
+              {adding ? (
+                <ActivityIndicator color={COLORS.textOnPrimary} />
+              ) : (
+                <Text style={styles.confirmBtnText}>Tambah</Text>
+              )}
+            </Pressable>
           </View>
-        </KeyboardAvoidingView>
-      </Modal>
+        </ScrollView>
+      </BottomSheetModal>
 
       {/* Modal Konfirmasi Hapus Peserta */}
       <Modal

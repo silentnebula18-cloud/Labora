@@ -17,16 +17,13 @@ import {
 
 import AppIcon from "../../../components/AppIcon";
 import BottomNavBar from "../../../components/BottomNavBar";
-import ClassFormModal from "../../../components/ClassFormModal";
 import { COLORS, RADIUS } from "../../../constants/theme";
 import { useAuth } from "../../../context/AuthContext";
 import { useSession } from "../../../context/SessionContext";
 import {
-  createClass,
   describeFirestoreError,
   subscribeAssistantClasses,
   subscribeClassMembers,
-  type ClassInput,
 } from "../../../services/classService";
 import type { ClassRecord } from "../../../types";
 import { formatJam, formatTanggal, formatTanggalHari } from "../../../utils/format";
@@ -55,10 +52,6 @@ export default function KelolaKelasScreen({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-
-  const [formVisible, setFormVisible] = useState(false);
-  const [submitting, setSubmitting] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!user) return;
@@ -110,22 +103,6 @@ export default function KelolaKelasScreen({
     );
   }, [classes, searchQuery]);
 
-  async function handleCreate(values: ClassInput) {
-    if (!user) return;
-
-    setSubmitting(true);
-    setFormError(null);
-
-    try {
-      await createClass(user.id, values);
-      setFormVisible(false);
-    } catch (error) {
-      setFormError(describeFirestoreError(error));
-    } finally {
-      setSubmitting(false);
-    }
-  }
-
   const body = (
     <>
       <ScrollView
@@ -154,22 +131,10 @@ export default function KelolaKelasScreen({
         <View style={styles.headerRow}>
           <View style={styles.headerInfo}>
             <Text style={styles.title}>Kelas Praktikum</Text>
-            <Text style={styles.subtitle}>Kelola kelas yang kamu ampu.</Text>
+            <Text style={styles.subtitle}>
+              Daftar kelas praktikum yang kamu ampu.
+            </Text>
           </View>
-
-          <Pressable
-            style={({ pressed }) => [
-              styles.addButtonCompact,
-              pressed && styles.pressed,
-            ]}
-            onPress={() => {
-              setFormError(null);
-              setFormVisible(true);
-            }}
-          >
-            <AppIcon name="plus" size={15} color={COLORS.textOnPrimary} />
-            <Text style={styles.addButtonCompactText}>Kelas</Text>
-          </Pressable>
         </View>
 
         {/* Search Bar */}
@@ -222,7 +187,7 @@ export default function KelolaKelasScreen({
             <Text style={styles.emptySubtitle}>
               {searchQuery
                 ? "Coba kata kunci mata kuliah atau kode kelas lain."
-                : "Tambahkan kelas praktikum pertama Anda untuk mulai mengelola sesi dan praktikan."}
+                : "Kelas praktikum akan muncul di sini setelah kamu ditugaskan oleh Aslab."}
             </Text>
           </View>
         )}
@@ -336,19 +301,6 @@ export default function KelolaKelasScreen({
             );
           })}
       </ScrollView>
-
-      {formVisible && (
-        <ClassFormModal
-          visible
-          mode="create"
-          submitting={submitting}
-          error={formError}
-          onSubmit={handleCreate}
-          onClose={() => {
-            if (!submitting) setFormVisible(false);
-          }}
-        />
-      )}
     </>
   );
 

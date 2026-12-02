@@ -1,9 +1,6 @@
 import { useState } from "react";
 import {
   ActivityIndicator,
-  KeyboardAvoidingView,
-  Modal,
-  Platform,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -15,6 +12,7 @@ import {
 import { isClassCode } from "../constants/classes";
 import { COLORS, RADIUS } from "../constants/theme";
 import type { ClassInput } from "../services/classService";
+import BottomSheetModal from "./BottomSheetModal";
 import ClassCodeDropdown from "./ClassCodeDropdown";
 
 interface ClassFormModalProps {
@@ -69,27 +67,21 @@ export default function ClassFormModal({
   }
 
   return (
-    <Modal
+    <BottomSheetModal
       visible={visible}
-      transparent
-      animationType="fade"
-      onRequestClose={onClose}
+      onClose={() => {
+        if (!submitting) onClose();
+      }}
+      maxHeight="88%"
+      canDragBody={false}
     >
-      <KeyboardAvoidingView
-        style={styles.backdrop}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
-        <Pressable
-          style={StyleSheet.absoluteFill}
-          onPress={submitting ? undefined : onClose}
-          accessibilityLabel="Tutup form kelas"
-        />
-
-        <View style={styles.card} accessibilityViewIsModal>
-          <ScrollView
-            showsVerticalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-          >
+      <View style={styles.card} accessibilityViewIsModal>
+        <ScrollView
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          nestedScrollEnabled
+          contentContainerStyle={styles.scrollContent}
+        >
             <Text style={styles.title}>
               {mode === "create" ? "Tambah Kelas Baru" : "Ubah Informasi Kelas"}
             </Text>
@@ -181,24 +173,18 @@ export default function ClassFormModal({
               </Pressable>
             </View>
           </ScrollView>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+      </View>
+    </BottomSheetModal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: {
-    flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.45)",
-    justifyContent: "center",
-    padding: 22,
-  },
   card: {
-    backgroundColor: COLORS.card,
-    borderRadius: RADIUS.xl,
-    padding: 22,
-    maxHeight: "88%",
+    flexShrink: 1,
+    paddingHorizontal: 20,
+  },
+  scrollContent: {
+    paddingBottom: 20,
   },
   title: {
     fontSize: 17.5,

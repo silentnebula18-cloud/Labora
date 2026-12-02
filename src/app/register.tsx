@@ -17,6 +17,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import AppIcon from "../components/AppIcon";
 import { COLORS } from "../constants/theme";
 import { useAuth } from "../context/AuthContext";
+import { useKeyboardHeight } from "../hooks/useKeyboardHeight";
 
 interface FieldErrors {
   nama?: string;
@@ -30,6 +31,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export default function RegisterScreen() {
   const { register } = useAuth();
+  const keyboardHeight = useKeyboardHeight();
 
   const nimRef = useRef<any>(null);
   const emailRef = useRef<any>(null);
@@ -108,10 +110,16 @@ export default function RegisterScreen() {
       <StatusBar style="dark" />
       <KeyboardAvoidingView
         style={styles.flex}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ScrollView
-          contentContainerStyle={styles.container}
+          contentContainerStyle={[
+            styles.container,
+            {
+              paddingBottom:
+                48 + (Platform.OS === "android" ? keyboardHeight : 0),
+            },
+          ]}
           keyboardShouldPersistTaps="handled"
         >
           <Text style={styles.title}>Labora</Text>

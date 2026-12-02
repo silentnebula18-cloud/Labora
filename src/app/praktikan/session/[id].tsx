@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from "expo-router";
 import { StatusBar } from "expo-status-bar";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Pressable,
   ScrollView,
@@ -17,7 +17,10 @@ import { useAuth } from "../../../context/AuthContext";
 import { useSession } from "../../../context/SessionContext";
 import { describeFirestoreError } from "../../../services/classService";
 import { subscribeStudentSessionPermission } from "../../../services/permissionService";
-import { subscribeStudentSessionAttendance } from "../../../services/sessionService";
+import {
+  ensureLateFineForAttendance,
+  subscribeStudentSessionAttendance,
+} from "../../../services/sessionService";
 import type { Attendance, PermissionRecord, SessionStatus } from "../../../types";
 import {
   formatJam,
@@ -120,6 +123,32 @@ export default function SessionDetailPraktikan() {
     if (!id) return null;
     return myAttendances.find((a) => a.sessionId === id) ?? null;
   }, [id, realtimeAttendance, myAttendances]);
+
+  const syncedFineSessionRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (
+      !session ||
+      !attendance ||
+      !user ||
+      attendance.latenessStatus !== "late" ||
+      attendance.fineId ||
+      syncedFineSessionRef.current === session.id
+    ) {
+      return;
+    }
+
+    syncedFineSessionRef.current = session.id;
+    void ensureLateFineForAttendance(session, attendance, {
+      nama: user.nama,
+      nim: user.nim,
+    }).catch((err) => {
+      console.warn("[SessionDetailPraktikan] ensureLateFine error:", err);
+      setListenerError(
+        `Tagihan denda terlambat belum tersimpan: ${describeFirestoreError(err)}`,
+      );
+    });
+  }, [attendance, session, user]);
 
   if (!session) {
     return (

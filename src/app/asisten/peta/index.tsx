@@ -206,13 +206,6 @@ export default function AsistenPetaScreen() {
             Lokasi, radius validasi, dan jadwal aktif.
           </Text>
         </View>
-
-        <Pressable
-          style={styles.manageShortcutBtn}
-          onPress={() => router.push("/asisten/laboratorium" as any)}
-        >
-          <Text style={styles.manageShortcutText}>Kelola</Text>
-        </Pressable>
       </View>
 
       {gpsError && (
@@ -319,7 +312,6 @@ export default function AsistenPetaScreen() {
           userCoords={userCoords}
           sessions={sessions}
           onClose={() => setSelectedLab(null)}
-          onManageLab={() => router.push("/asisten/laboratorium" as any)}
         />
       )}
 
@@ -358,17 +350,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: COLORS.textSecondary,
     marginTop: 2,
-  },
-  manageShortcutBtn: {
-    backgroundColor: COLORS.primarySoft,
-    paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: RADIUS.md,
-  },
-  manageShortcutText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.primary,
   },
   gpsWarningBanner: {
     flexDirection: "row",

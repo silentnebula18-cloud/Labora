@@ -5,9 +5,12 @@ import {
   doc,
   getDoc,
   getDocs,
+  limit,
   onSnapshot,
+  query,
   serverTimestamp,
   updateDoc,
+  where,
 } from "@react-native-firebase/firestore";
 
 import { db } from "../lib/firebase";
@@ -324,7 +327,63 @@ export async function updateLaboratory(
 }
 
 export async function deleteLaboratory(laboratoryId: string): Promise<void> {
-  await deleteDoc(doc(db, "laboratories", laboratoryId));
+  const labRef = doc(db, "laboratories", laboratoryId);
+  const labSnap = await getDoc(labRef);
+  const labNama = labSnap.exists()
+    ? readString((labSnap.data() as Record<string, unknown>).nama).trim()
+    : "";
+
+  const [usedByClasses, usedByScheduleId, usedByScheduleRoom, usedByFines] =
+    await Promise.all([
+      getDocs(
+        query(
+          collection(db, "classes"),
+          where("labId", "==", laboratoryId),
+          limit(1),
+        ),
+      ),
+      getDocs(
+        query(
+          collection(db, "schedules"),
+          where("labId", "==", laboratoryId),
+          limit(1),
+        ),
+      ),
+      labNama
+        ? getDocs(
+            query(
+              collection(db, "schedules"),
+              where("ruang", "==", labNama),
+              limit(1),
+            ),
+          )
+        : Promise.resolve(null),
+      getDocs(
+        query(
+          collection(db, "fines"),
+          where("labId", "==", laboratoryId),
+          limit(1),
+        ),
+      ),
+    ]);
+
+  if (!usedByClasses.empty) {
+    throw new Error(
+      "Laboratorium masih digunakan oleh kelas praktikum. Lepaskan relasi lab pada kelas terlebih dahulu.",
+    );
+  }
+  if (!usedByScheduleId.empty || (usedByScheduleRoom && !usedByScheduleRoom.empty)) {
+    throw new Error(
+      "Laboratorium tidak dapat dihapus karena masih digunakan pada jadwal praktikum.",
+    );
+  }
+  if (!usedByFines.empty) {
+    throw new Error(
+      "Laboratorium tidak dapat dihapus karena memiliki riwayat tagihan denda praktikum.",
+    );
+  }
+
+  await deleteDoc(labRef);
 }
 
 export async function toggleLaboratoryActive(
@@ -346,7 +405,7 @@ export function describeFirestoreError(error: unknown): string {
       : "";
 
   if (code.includes("permission-denied")) {
-    return "Akses ditolak: Hanya asisten yang berhak mengelola laboratorium";
+    return "Akses ditolak: Hanya Aslab yang berhak mengelola laboratorium";
   }
   if (
     code.includes("unavailable") ||
