@@ -854,9 +854,9 @@ export async function deleteScheduleAndSession(
 
 /**
  * Buka sesi praktikum (`status = "open"`).
- * Hanya diizinkan pada tanggal & rentang jam jadwal (SRS 019), serta menyalin
- * `gracePeriodMinutes` dan `fineAmount` dari kelas ke dokumen sesi (SRS 020).
- * Jika sebelumnya berstatus closed, closedAt dan closedBy dibersihkan.
+ * - Hanya boleh dibuka SATU KALI dari status `scheduled` (sesi yang sudah ditutup tidak dapat dibuka kembali).
+ * - Hanya diizinkan pada tanggal & rentang jam jadwal (SRS 019).
+ * - Menyalin `gracePeriodMinutes` dan `fineAmount` dari kelas ke dokumen sesi (SRS 020).
  */
 export async function openSessionInFirestore(
   sessionId: string,
@@ -867,6 +867,15 @@ export async function openSessionInFirestore(
 
   const sessionSnap = await getDoc(sessionRef);
   const sessionData = sessionSnap.data() as Record<string, unknown> | undefined;
+  const currentStatus = readString(sessionData?.status) || existing?.status;
+  if (currentStatus === "closed") {
+    throw new Error(
+      "Sesi praktikum sudah ditutup dan tidak dapat dibuka kembali.",
+    );
+  }
+  if (currentStatus === "open") {
+    throw new Error("Sesi praktikum saat ini sudah sedang berlangsung.");
+  }
   const classId = readString(sessionData?.classId) || existing?.classId || "";
 
   const scheduleSnap = await getDoc(doc(db, "schedules", sessionId));
@@ -1386,13 +1395,17 @@ export async function markAttendance(
     users.find((u) => u.id === studentId)?.nim ||
     "—";
 
-  // Perhitungan keterlambatan terhadap jam mulai + grace period (SRS 020)
+  // Perhitungan keterlambatan dihitung dari waktu Asprak membuka sesi (`openedAt`) + grace period (SRS 020)
   const gracePeriodMinutes = resolveGracePeriodMinutes(
     session.gracePeriodMinutes,
   );
+  const sessionStartReference =
+    session.openedAt instanceof Date && !Number.isNaN(session.openedAt.getTime())
+      ? session.openedAt
+      : session.jamMulai;
   const lateness = computeLateness(
     nowDate,
-    session.jamMulai,
+    sessionStartReference,
     gracePeriodMinutes,
   );
   const latenessStatus = lateness.isLate ? "late" : "on_time";
