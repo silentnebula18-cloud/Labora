@@ -4,6 +4,7 @@ import {
   arrayUnion,
   collection,
   doc,
+  getDoc,
   getDocs,
   limit,
   onSnapshot,
@@ -33,6 +34,48 @@ export interface UserLookup {
   nim: string;
   email: string;
   roles: Role[];
+}
+
+/** Batas nilai konfigurasi kelas sesuai `firestore.rules`. */
+export const CLASS_LIMITS = {
+  gracePeriodMax: 120,
+  fineAmountMax: 10_000_000,
+  kodeKelasMax: 10,
+  mataKuliahMax: 100,
+} as const;
+
+export interface ClassSettingsInput {
+  mataKuliah?: string;
+  kodeKelas?: string;
+  labId?: string | null;
+  ruang?: string | null;
+  gracePeriodMinutes?: number;
+  fineAmount?: number;
+}
+
+export interface ClassCreateInput extends ClassInput {
+  assistants?: string[];
+  labId?: string | null;
+  ruang?: string | null;
+  gracePeriodMinutes?: number;
+  fineAmount?: number;
+}
+
+export interface TransferStudentInput {
+  sourceClassId: string;
+  targetClassId: string;
+  uid: string;
+  member: {
+    nama: string;
+    nim: string;
+    email: string;
+  };
+}
+
+export interface TransferAssistantInput {
+  sourceClassId: string;
+  targetClassId: string;
+  uid: string;
 }
 
 type Listener<T> = (items: T) => void;
@@ -167,6 +210,20 @@ export function subscribeStudentClasses(
   );
 }
 
+/** Pantau seluruh kelas praktikum (khusus Aslab — SRS 021). */
+export function subscribeAllClasses(
+  onData: Listener<ClassRecord[]>,
+  onError?: ErrorListener,
+) {
+  return onSnapshot(
+    collection(db, "classes"),
+    (snapshot) => {
+      onData(sortClasses(snapshot.docs.map((d) => mapClass(d.id, d.data()))));
+    },
+    (error) => onError?.(error),
+  );
+}
+
 export function subscribeClass(
   classId: string,
   onData: (item: ClassRecord | null) => void,
@@ -203,26 +260,202 @@ export async function createClass(
   return reference.id;
 }
 
+function normalizeClassIdentity(input: ClassInput): ClassInput {
+  const mataKuliah = input.mataKuliah.trim();
+  const kodeKelas = input.kodeKelas.trim().toUpperCase();
+
+  if (!mataKuliah) throw new Error("Mata kuliah wajib diisi");
+  if (mataKuliah.length > CLASS_LIMITS.mataKuliahMax) {
+    throw new Error(
+      `Mata kuliah maksimal ${CLASS_LIMITS.mataKuliahMax} karakter`,
+    );
+  }
+  if (!kodeKelas) throw new Error("Kode kelas wajib diisi");
+  if (kodeKelas.length > CLASS_LIMITS.kodeKelasMax) {
+    throw new Error(`Kode kelas maksimal ${CLASS_LIMITS.kodeKelasMax} karakter`);
+  }
+
+  return { mataKuliah, kodeKelas };
+}
+
+function normalizeGracePeriod(value: number): number {
+  if (!Number.isFinite(value) || value < 0 || value > CLASS_LIMITS.gracePeriodMax) {
+    throw new Error(
+      `Grace period harus 0–${CLASS_LIMITS.gracePeriodMax} menit`,
+    );
+  }
+  return Math.floor(value);
+}
+
+function normalizeFineAmount(value: number): number {
+  if (
+    !Number.isFinite(value) ||
+    value <= 0 ||
+    value > CLASS_LIMITS.fineAmountMax
+  ) {
+    throw new Error(
+      `Nominal denda harus antara 1–${CLASS_LIMITS.fineAmountMax}`,
+    );
+  }
+  return Math.floor(value);
+}
+
+/** Buat kelas dengan konfigurasi lab/denda (dipakai Aslab — SRS 021). */
+export async function createClassWithSettings(
+  uid: string,
+  input: ClassCreateInput,
+): Promise<string> {
+  const identity = normalizeClassIdentity(input);
+  const assistants = Array.from(
+    new Set((input.assistants ?? []).filter((item) => !!item)),
+  );
+
+  const reference = await addDoc(collection(db, "classes"), {
+    mataKuliah: identity.mataKuliah,
+    kodeKelas: identity.kodeKelas,
+    assistants,
+    createdBy: uid,
+    memberIds: [],
+    labId: input.labId ?? null,
+    ruang: input.ruang?.trim() || null,
+    gracePeriodMinutes: normalizeGracePeriod(
+      input.gracePeriodMinutes ?? 15,
+    ),
+    fineAmount: normalizeFineAmount(input.fineAmount ?? 10000),
+    createdAt: serverTimestamp(),
+  });
+
+  return reference.id;
+}
+
+/** Perbarui informasi kelas (asisten). */
 export async function updateClassInfo(
   classId: string,
   input: ClassInput,
 ): Promise<void> {
+  const identity = normalizeClassIdentity(input);
   await updateDoc(doc(db, "classes", classId), {
-    mataKuliah: input.mataKuliah.trim(),
-    kodeKelas: input.kodeKelas.trim().toUpperCase(),
+    mataKuliah: identity.mataKuliah,
+    kodeKelas: identity.kodeKelas,
   });
 }
 
-/** Hapus kelas beserta seluruh dokumen anggota di subcollection. */
+/**
+ * Perbarui konfigurasi kelas oleh Aslab: ruang/lab, grace period, dan nominal
+ * denda (SRS 021). Hanya field yang dikirim yang ikut diperbarui.
+ */
+export async function updateClassSettings(
+  classId: string,
+  input: ClassSettingsInput,
+): Promise<void> {
+  const payload: Record<string, unknown> = {};
+
+  if (input.mataKuliah !== undefined || input.kodeKelas !== undefined) {
+    let mataKuliah = input.mataKuliah;
+    let kodeKelas = input.kodeKelas;
+
+    if (mataKuliah === undefined || kodeKelas === undefined) {
+      const snapshot = await getDoc(doc(db, "classes", classId));
+      if (!snapshot.exists()) throw new Error("Kelas tidak ditemukan");
+      const data = snapshot.data() as Record<string, unknown>;
+      mataKuliah = mataKuliah ?? readString(data.mataKuliah);
+      kodeKelas = kodeKelas ?? readString(data.kodeKelas);
+    }
+
+    const identity = normalizeClassIdentity({ mataKuliah, kodeKelas });
+    payload.mataKuliah = identity.mataKuliah;
+    payload.kodeKelas = identity.kodeKelas;
+  }
+
+  if (input.labId !== undefined) {
+    payload.labId = input.labId?.trim() || null;
+  }
+  if (input.ruang !== undefined) {
+    payload.ruang = input.ruang?.trim() || null;
+  }
+  if (input.gracePeriodMinutes !== undefined) {
+    payload.gracePeriodMinutes = normalizeGracePeriod(
+      input.gracePeriodMinutes,
+    );
+  }
+  if (input.fineAmount !== undefined) {
+    payload.fineAmount = normalizeFineAmount(input.fineAmount);
+  }
+
+  if (Object.keys(payload).length === 0) {
+    throw new Error("Tidak ada perubahan konfigurasi kelas");
+  }
+
+  await updateDoc(doc(db, "classes", classId), payload);
+}
+
+/** Hapus kelas beserta seluruh dokumen anggota di subcollection jika tidak memiliki relasi jadwal/riwayat. */
 export async function deleteClass(classId: string): Promise<void> {
+  // 1. Periksa relasi pada schedules, sessions, dan fines sebelum menghapus
+  const [schedulesSnap, sessionsSnap, finesSnap] = await Promise.all([
+    getDocs(
+      query(
+        collection(db, "schedules"),
+        where("classId", "==", classId),
+        limit(1),
+      ),
+    ),
+    getDocs(
+      query(
+        collection(db, "sessions"),
+        where("classId", "==", classId),
+        limit(1),
+      ),
+    ),
+    getDocs(
+      query(
+        collection(db, "fines"),
+        where("classId", "==", classId),
+        limit(1),
+      ),
+    ),
+  ]);
+
+  if (!schedulesSnap.empty) {
+    throw new Error(
+      "Kelas tidak dapat dihapus karena masih memiliki jadwal praktikum. Hapus jadwal terlebih dahulu.",
+    );
+  }
+  if (!sessionsSnap.empty) {
+    throw new Error(
+      "Kelas tidak dapat dihapus karena memiliki riwayat sesi praktikum.",
+    );
+  }
+  if (!finesSnap.empty) {
+    throw new Error(
+      "Kelas tidak dapat dihapus karena memiliki riwayat tagihan denda praktikum.",
+    );
+  }
+
+  // 2. Jika aman, hapus subcollection members lalu dokumen kelas
+  const classRef = doc(db, "classes", classId);
   const membersSnapshot = await getDocs(
     collection(db, "classes", classId, "members"),
   );
+  const memberDocs = membersSnapshot.docs;
 
-  const batch = writeBatch(db);
-  membersSnapshot.docs.forEach((memberDoc) => batch.delete(memberDoc.ref));
-  batch.delete(doc(db, "classes", classId));
-  await batch.commit();
+  if (memberDocs.length === 0) {
+    const batch = writeBatch(db);
+    batch.delete(classRef);
+    await batch.commit();
+    return;
+  }
+
+  const maxMembersPerBatch = 450;
+  for (let i = 0; i < memberDocs.length; i += maxMembersPerBatch) {
+    const batch = writeBatch(db);
+    const chunk = memberDocs.slice(i, i + maxMembersPerBatch);
+    chunk.forEach((memberDoc) => batch.delete(memberDoc.ref));
+    if (i + chunk.length >= memberDocs.length) {
+      batch.delete(classRef);
+    }
+    await batch.commit();
+  }
 }
 
 // ─── Peserta ──────────────────────────────────────────────────────────────────
@@ -272,6 +505,32 @@ export async function findUserByNim(
   };
 }
 
+export async function getUserProfiles(
+  uids: string[],
+): Promise<UserLookup[]> {
+  const unique = Array.from(new Set(uids.filter((uid) => !!uid)));
+  if (unique.length === 0) return [];
+
+  const snapshots = await Promise.all(
+    unique.map((uid) => getDoc(doc(db, "users", uid))),
+  );
+
+  return snapshots.flatMap((snapshot) => {
+    if (!snapshot.exists()) return [];
+    const data = snapshot.data() as Record<string, unknown>;
+    const roles = Array.isArray(data.roles) ? data.roles.filter(isRole) : [];
+    return [
+      {
+        uid: snapshot.id,
+        nama: readString(data.nama),
+        nim: readString(data.nim),
+        email: readString(data.email),
+        roles,
+      },
+    ];
+  });
+}
+
 export async function addClassMember(
   classId: string,
   user: UserLookup,
@@ -304,5 +563,166 @@ export async function removeClassMember(
   batch.update(doc(db, "classes", classId), {
     memberIds: arrayRemove(uid),
   });
+  await batch.commit();
+}
+
+// ─── Perpindahan Anggota Antar-Kelas (SRS 021) ────────────────────────────────
+
+interface ClassMembershipSnapshot {
+  memberIds: string[];
+  assistants: string[];
+}
+
+async function readClassMembership(
+  classId: string,
+): Promise<ClassMembershipSnapshot> {
+  const snapshot = await getDoc(doc(db, "classes", classId));
+  if (!snapshot.exists()) {
+    throw new Error("Kelas tidak ditemukan");
+  }
+  const data = snapshot.data() as Record<string, unknown>;
+  return {
+    memberIds: readStringList(data.memberIds),
+    assistants: readStringList(data.assistants),
+  };
+}
+
+/**
+ * Pindahkan praktikan dari kelas asal ke kelas tujuan secara atomik.
+ *
+ * Mengubah `memberIds` dan subcollection `members/{uid}` pada kedua kelas,
+ * tanpa menyentuh collection `schedules` (SRS 021). Praktikan otomatis
+ * mengikuti jadwal kelas barunya.
+ */
+export async function transferStudentBetweenClasses(
+  input: TransferStudentInput,
+): Promise<void> {
+  const { sourceClassId, targetClassId, uid, member } = input;
+
+  if (!uid) throw new Error("Praktikan tidak valid");
+  if (sourceClassId === targetClassId) {
+    throw new Error("Kelas asal dan kelas tujuan harus berbeda");
+  }
+
+  const [source, target] = await Promise.all([
+    readClassMembership(sourceClassId),
+    readClassMembership(targetClassId),
+  ]);
+
+  if (!source.memberIds.includes(uid)) {
+    throw new Error("Praktikan tidak terdaftar di kelas asal");
+  }
+  if (source.assistants.includes(uid)) {
+    throw new Error("Praktikan terdaftar sebagai asisten di kelas asal");
+  }
+  if (target.memberIds.includes(uid)) {
+    throw new Error("Praktikan sudah terdaftar di kelas tujuan");
+  }
+  if (target.assistants.includes(uid)) {
+    throw new Error("Praktikan terdaftar sebagai asisten di kelas tujuan");
+  }
+
+  const batch = writeBatch(db);
+
+  batch.delete(doc(db, "classes", sourceClassId, "members", uid));
+  batch.update(doc(db, "classes", sourceClassId), {
+    memberIds: arrayRemove(uid),
+  });
+
+  batch.set(doc(db, "classes", targetClassId, "members", uid), {
+    uid,
+    nama: member.nama,
+    nim: member.nim,
+    email: member.email,
+    joinedAt: serverTimestamp(),
+  });
+  batch.update(doc(db, "classes", targetClassId), {
+    memberIds: arrayUnion(uid),
+  });
+
+  await batch.commit();
+}
+
+/**
+ * Pindahkan asprak/aslab dari kelas asal ke kelas tujuan secara atomik.
+ *
+ * Memperbarui array `assistants` pada kedua kelas sekaligus menyinkronkan
+ * `assistants` pada `schedules` milik masing-masing kelas (sesuai izin
+ * `firestore.rules`), tanpa memindahkan dokumen jadwal itu sendiri.
+ */
+export async function transferAssistantBetweenClasses(
+  input: TransferAssistantInput,
+): Promise<void> {
+  const { sourceClassId, targetClassId, uid } = input;
+
+  if (!uid) throw new Error("Asisten tidak valid");
+  if (sourceClassId === targetClassId) {
+    throw new Error("Kelas asal dan kelas tujuan harus berbeda");
+  }
+
+  const [source, target] = await Promise.all([
+    readClassMembership(sourceClassId),
+    readClassMembership(targetClassId),
+  ]);
+
+  if (!source.assistants.includes(uid)) {
+    throw new Error("Asisten tidak terdaftar di kelas asal");
+  }
+  if (source.memberIds.includes(uid)) {
+    throw new Error("Asisten juga terdaftar sebagai praktikan di kelas asal");
+  }
+  if (target.assistants.includes(uid)) {
+    throw new Error("Asisten sudah terdaftar di kelas tujuan");
+  }
+  if (target.memberIds.includes(uid)) {
+    throw new Error("Asisten terdaftar sebagai praktikan di kelas tujuan");
+  }
+
+  const [sourceSchedules, targetSchedules] = await Promise.all([
+    getDocs(
+      query(
+        collection(db, "schedules"),
+        where("classId", "==", sourceClassId),
+      ),
+    ),
+    getDocs(
+      query(
+        collection(db, "schedules"),
+        where("classId", "==", targetClassId),
+      ),
+    ),
+  ]);
+
+  // Hitung total operasi writeBatch sebelum commit (batas atomik Firestore: 500 operasi)
+  // 2 update dokumen kelas (asal & tujuan) + seluruh update dokumen schedules asal dan tujuan
+  const totalOperations = 2 + sourceSchedules.size + targetSchedules.size;
+  if (totalOperations > 500) {
+    throw new Error(
+      `Perpindahan asisten dibatalkan: total operasi pembaruan jadwal (${totalOperations}) melebihi batas atomik Firestore (maksimal 500 operasi).`,
+    );
+  }
+
+  const batch = writeBatch(db);
+
+  batch.update(doc(db, "classes", sourceClassId), {
+    assistants: arrayRemove(uid),
+  });
+  batch.update(doc(db, "classes", targetClassId), {
+    assistants: arrayUnion(uid),
+  });
+
+  sourceSchedules.docs.forEach((scheduleDoc) => {
+    batch.update(scheduleDoc.ref, {
+      assistants: arrayRemove(uid),
+      updatedAt: serverTimestamp(),
+    });
+  });
+  targetSchedules.docs.forEach((scheduleDoc) => {
+    batch.update(scheduleDoc.ref, {
+      assistants: arrayUnion(uid),
+      updatedAt: serverTimestamp(),
+    });
+  });
+
   await batch.commit();
 }

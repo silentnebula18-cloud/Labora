@@ -13,7 +13,7 @@ export type BottomNavTab =
   | "profil";
 
 interface BottomNavBarProps {
-  role?: "praktikan" | "asisten";
+  role?: "praktikan" | "asisten" | "aslab";
   activeTab: BottomNavTab;
   onChangeTab?: (tab: BottomNavTab) => void;
   showPresensiTab?: boolean;
@@ -39,6 +39,12 @@ const ASISTEN_TABS: TabDef[] = [
   { key: "profil", label: "Profil", icon: "user" },
 ];
 
+const ASLAB_TABS: TabDef[] = [
+  { key: "beranda", label: "Beranda", icon: "home" },
+  { key: "kelas", label: "Lab & Kelas", icon: "flask" },
+  { key: "profil", label: "Profil", icon: "user" },
+];
+
 /**
  * Navigasi bawah 4-tab bersih sesuai seluruh layar di `docs/ui`.
  * Mendukung pergantian state langsung di Beranda maupun navigasi otomatis dari halaman dalam.
@@ -49,11 +55,15 @@ export default function BottomNavBar({
   onChangeTab,
   showPresensiTab = false,
 }: BottomNavBarProps) {
-  const effectiveRole: "praktikan" | "asisten" =
+  const effectiveRole: "praktikan" | "asisten" | "aslab" =
     role ?? (showPresensiTab ? "praktikan" : "asisten");
 
   const tabs =
-    effectiveRole === "praktikan" ? PRAKTIKAN_TABS : ASISTEN_TABS;
+    effectiveRole === "praktikan"
+      ? PRAKTIKAN_TABS
+      : effectiveRole === "asisten"
+        ? ASISTEN_TABS
+        : ASLAB_TABS;
 
   function handlePress(tab: BottomNavTab) {
     if (onChangeTab) {
@@ -66,12 +76,32 @@ export default function BottomNavBar({
         pathname: "/praktikan",
         params: tab === "beranda" ? {} : { tab },
       } as any);
-    } else {
+      return;
+    }
+
+    if (effectiveRole === "asisten") {
       router.replace({
         pathname: "/asisten",
         params: tab === "beranda" ? {} : { tab },
       } as any);
+      return;
     }
+
+    if (tab === activeTab) {
+      return;
+    }
+
+    if (tab === "kelas") {
+      router.replace("/aslab/laboratorium" as any);
+      return;
+    }
+
+    if (tab === "profil") {
+      router.replace("/aslab/profil" as any);
+      return;
+    }
+
+    router.replace("/aslab" as any);
   }
 
   return (
