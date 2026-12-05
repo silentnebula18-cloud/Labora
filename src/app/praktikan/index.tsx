@@ -29,7 +29,10 @@ import {
   subscribeStudentClasses,
 } from "../../services/classService";
 import { subscribeStudentFines } from "../../services/paymentService";
-import { isScheduleExpired } from "../../services/sessionService";
+import {
+  isScheduleExpired,
+  pickFeaturedClassSession,
+} from "../../services/sessionService";
 import type { ClassRecord, FineRecord, SessionStatus } from "../../types";
 import {
   formatJam,
@@ -727,9 +730,13 @@ export default function HomePraktikan() {
                     classSessions.length > 0
                       ? Math.round((attendedCount / classSessions.length) * 100)
                       : 0;
-                  const nextClassSess =
-                    classSessions.find((s) => s.status !== "closed") ??
-                    classSessions[0];
+                  const featured = pickFeaturedClassSession(
+                    classSessions,
+                    currentTime,
+                  );
+                  const featuredSession = featured.session;
+                  const featuredSchedulePrefix = featured.label;
+                  const openSession = featured.kind === "open";
 
                   const openClassHistory = () => {
                     router.push({
@@ -812,12 +819,24 @@ export default function HomePraktikan() {
 
                       <Text
                         style={styles.myClassScheduleText}
-                        numberOfLines={1}
+                        numberOfLines={2}
                         ellipsizeMode="tail"
                       >
-                        {nextClassSess
-                          ? `${formatHariTanggalPendek(nextClassSess.tanggal)} · ${formatJamTitik(nextClassSess.jamMulai)}–${formatJamTitik(nextClassSess.jamSelesai)} · ${nextClassSess.ruang}`
-                          : "Belum ada sesi terjadwal"}
+                        {featuredSession && featuredSchedulePrefix ? (
+                          <>
+                            <Text
+                              style={[
+                                styles.myClassSchedulePrefix,
+                                openSession && styles.myClassSchedulePrefixLive,
+                              ]}
+                            >
+                              {featuredSchedulePrefix}
+                            </Text>
+                            {` · ${formatHariTanggalPendek(featuredSession.tanggal)} · ${formatJamTitik(featuredSession.jamMulai)}–${formatJamTitik(featuredSession.jamSelesai)} · ${featuredSession.ruang}`}
+                          </>
+                        ) : (
+                          "Belum ada sesi terjadwal"
+                        )}
                       </Text>
 
                       <View style={styles.progressTrack}>
@@ -1254,7 +1273,15 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "400",
     color: COLORS.textSecondary,
+    lineHeight: 17,
     marginBottom: 10,
+  },
+  myClassSchedulePrefix: {
+    fontWeight: "700",
+    color: COLORS.textPrimary,
+  },
+  myClassSchedulePrefixLive: {
+    color: COLORS.primary,
   },
   progressTrack: {
     height: 6,

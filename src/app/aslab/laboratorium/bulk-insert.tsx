@@ -150,15 +150,19 @@ export default function BulkInsertScreen() {
     [classes, labMap],
   );
 
+  const sampleLabName = useMemo(
+    () => laboratories.find((lab) => lab.aktif)?.nama ?? laboratories[0]?.nama,
+    [laboratories],
+  );
+
   const labOptions = useMemo<DropdownOption[]>(
-    () => [
-      { value: "", label: "Tanpa lab", subtitle: "Isi nama ruang manual" },
-      ...laboratories.map((lab) => ({
+    () =>
+      laboratories.map((lab) => ({
         value: lab.id,
         label: lab.nama,
         subtitle: lab.alamat,
+        badge: lab.aktif ? "Aktif" : "Nonaktif",
       })),
-    ],
     [laboratories],
   );
 
@@ -168,7 +172,7 @@ export default function BulkInsertScreen() {
         ? [
             { key: "mataKuliah", label: "Mata kuliah", width: 170 },
             { key: "kodeKelas", label: "Kode", width: 70 },
-            { key: "ruang", label: "Ruang", width: 160 },
+            { key: "ruang", label: "Laboratorium", width: 160 },
             { key: "gracePeriodMinutes", label: "Grace", width: 70 },
             { key: "fineAmount", label: "Denda", width: 90 },
             { key: "assistantNims", label: "NIM asisten", width: 200 },
@@ -222,7 +226,9 @@ export default function BulkInsertScreen() {
     setInfo(null);
 
     try {
-      const content = getBulkInsertTemplate(kind, templateFormat);
+      const content = getBulkInsertTemplate(kind, templateFormat, {
+        sampleLabName,
+      });
       const fileName = getBulkTemplateFileName(kind, templateFormat);
       const mimeType =
         templateFormat === "csv" ? "text/csv" : "application/json";
@@ -264,7 +270,9 @@ export default function BulkInsertScreen() {
     setInfo(null);
 
     try {
-      const content = getBulkInsertTemplate(kind, templateFormat);
+      const content = getBulkInsertTemplate(kind, templateFormat, {
+        sampleLabName,
+      });
       const file = new File(
         Paths.cache,
         getBulkTemplateFileName(kind, templateFormat),
@@ -353,7 +361,9 @@ export default function BulkInsertScreen() {
 
       setFormat(nextFormat);
       setRawText(text);
-      applyParsed(parseBulkInsertText(kind, nextFormat, text));
+      applyParsed(
+        parseBulkInsertText(kind, nextFormat, text, { laboratories }),
+      );
     } catch (err) {
       setError(describeFirestoreError(err));
     } finally {
@@ -363,7 +373,7 @@ export default function BulkInsertScreen() {
 
   function handleParseText() {
     try {
-      applyParsed(parseBulkInsertText(kind, format, rawText));
+      applyParsed(parseBulkInsertText(kind, format, rawText, { laboratories }));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Gagal membaca data");
     }
@@ -371,7 +381,7 @@ export default function BulkInsertScreen() {
 
   function handleFillSample() {
     setFormat("csv");
-    setRawText(getBulkInsertTemplate(kind, "csv"));
+    setRawText(getBulkInsertTemplate(kind, "csv", { sampleLabName }));
     setError(null);
     setInfo("Contoh CSV dimuat. Sesuaikan data lalu tekan Baca Data.");
   }
@@ -427,11 +437,20 @@ export default function BulkInsertScreen() {
 
     if (isClassKind) {
       const classRow = row as BulkClassRow;
+      let resolvedLabId = classRow.labId;
+      if (!resolvedLabId && classRow.ruang.trim()) {
+        const matched = laboratories.find(
+          (lab) =>
+            lab.nama.trim().toLowerCase() ===
+            classRow.ruang.trim().toLowerCase(),
+        );
+        if (matched) resolvedLabId = matched.id;
+      }
       setEditValues({
         mataKuliah: classRow.mataKuliah,
         kodeKelas: classRow.kodeKelas,
         ruang: classRow.ruang,
-        labId: classRow.labId,
+        labId: resolvedLabId,
         gracePeriodMinutes: classRow.gracePeriodMinutes,
         fineAmount: classRow.fineAmount,
         assistantNims: classRow.assistantNims,
@@ -457,16 +476,26 @@ export default function BulkInsertScreen() {
 
     if (isClassKind) {
       const classRow = original as BulkClassRow;
-      nextRow = revalidateClassRow({
-        ...classRow,
-        mataKuliah: editValues.mataKuliah ?? "",
-        kodeKelas: editValues.kodeKelas ?? "",
-        ruang: editValues.ruang ?? "",
-        labId: editValues.labId ?? "",
-        gracePeriodMinutes: editValues.gracePeriodMinutes ?? "",
-        fineAmount: editValues.fineAmount ?? "",
-        assistantNims: editValues.assistantNims ?? "",
-      });
+      const selectedLab = laboratories.find(
+        (lab) => lab.id === (editValues.labId ?? ""),
+      );
+      if (!selectedLab) {
+        setEditError("Laboratorium wajib dipilih");
+        return;
+      }
+      nextRow = revalidateClassRow(
+        {
+          ...classRow,
+          mataKuliah: editValues.mataKuliah ?? "",
+          kodeKelas: editValues.kodeKelas ?? "",
+          ruang: selectedLab.nama.trim(),
+          labId: selectedLab.id,
+          gracePeriodMinutes: editValues.gracePeriodMinutes ?? "",
+          fineAmount: editValues.fineAmount ?? "",
+          assistantNims: editValues.assistantNims ?? "",
+        },
+        laboratories,
+      );
     } else {
       const personRow = original as BulkPersonRow;
       nextRow = revalidatePersonRow({
@@ -629,6 +658,17 @@ export default function BulkInsertScreen() {
           </View>
         )}
 
+        {isClassKind && (
+          <View style={styles.infoBox}>
+            <AppIcon name="info" size={16} color={COLORS.primary} />
+            <Text style={styles.infoText}>
+              Kolom &quot;laboratorium&quot; pada CSV/JSON wajib diisi nama
+              laboratorium yang sudah terdaftar di tab Lab. Jika belum cocok,
+              ubah lewat tombol Edit pada baris pratinjau.
+            </Text>
+          </View>
+        )}
+
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Unduh template</Text>
           <View style={styles.templateRow}>
@@ -717,9 +757,13 @@ export default function BulkInsertScreen() {
             value={rawText}
             onChangeText={setRawText}
             placeholder={
-              format === "json"
-                ? '[{"nim":"24060124140001","nama":"Budi"}]'
-                : "nim,nama\n24060124140001,Budi"
+              isClassKind
+                ? format === "json"
+                  ? `[{"mataKuliah":"Dasar Sistem","kodeKelas":"C1","laboratorium":"${sampleLabName || "Laboratorium Komputer B"}"}]`
+                  : `mataKuliah,kodeKelas,laboratorium,labId,gracePeriodMinutes,fineAmount,assistantNims\nDasar Sistem,C1,${sampleLabName || "Laboratorium Komputer B"},,15,10000,`
+                : format === "json"
+                  ? '[{"nim":"24060124140001","nama":"Budi"}]'
+                  : "nim,nama\n24060124140001,Budi"
             }
             placeholderTextColor={COLORS.textMuted}
             selectionColor={COLORS.primary}
@@ -901,7 +945,9 @@ export default function BulkInsertScreen() {
                     onChange={(value) => handleEditValue("kodeKelas", value)}
                   />
 
-                  <Text style={styles.editLabel}>Laboratorium</Text>
+                  <Text style={styles.editLabel}>
+                    Laboratorium <Text style={styles.requiredMark}>*</Text>
+                  </Text>
                   <SelectDropdown
                     value={editValues.labId ?? ""}
                     options={labOptions}
@@ -913,18 +959,7 @@ export default function BulkInsertScreen() {
                       if (lab) handleEditValue("ruang", lab.nama);
                     }}
                     placeholder="Pilih laboratorium"
-                  />
-
-                  <Text style={styles.editLabel}>
-                    Nama ruang <Text style={styles.requiredMark}>*</Text>
-                  </Text>
-                  <TextInput
-                    style={styles.editInput}
-                    value={editValues.ruang ?? ""}
-                    onChangeText={(text) => handleEditValue("ruang", text)}
-                    placeholder="Nama ruang laboratorium"
-                    placeholderTextColor={COLORS.textMuted}
-                    selectionColor={COLORS.primary}
+                    emptyText="Belum ada laboratorium. Tambahkan laboratorium terlebih dahulu."
                   />
 
                   <View style={styles.editRow}>

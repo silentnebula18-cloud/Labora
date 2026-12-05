@@ -23,10 +23,6 @@ import { COLORS, RADIUS } from "../../constants/theme";
 import { useAuth } from "../../context/AuthContext";
 import { useSession } from "../../context/SessionContext";
 import { useKeyboardHeight } from "../../hooks/useKeyboardHeight";
-import {
-  analyzeSentiment,
-  normalizeConfidencePercentage,
-} from "../../services/aiService";
 import { describeFirestoreError } from "../../services/classService";
 import {
   getExistingPermission,
@@ -56,27 +52,6 @@ const STATUS_PILL: Record<
   },
   rejected: {
     label: "Ditolak",
-    bg: COLORS.dangerBg,
-    text: COLORS.dangerText,
-  },
-};
-
-const SENTIMENT_LABEL: Record<
-  string,
-  { label: string; bg: string; text: string }
-> = {
-  positif: {
-    label: "AI · Sentimen: Positif",
-    bg: COLORS.successBg,
-    text: COLORS.successText,
-  },
-  netral: {
-    label: "AI · Sentimen: Netral",
-    bg: COLORS.primarySoft,
-    text: COLORS.primary,
-  },
-  negatif: {
-    label: "AI · Sentimen: Negatif",
     bg: COLORS.dangerBg,
     text: COLORS.dangerText,
   },
@@ -163,11 +138,6 @@ export default function IzinPraktikanScreen() {
     );
   }, [studentSessions, effectiveSessionId]);
 
-  const liveSentiment = useMemo(() => {
-    if (!alasan.trim()) return null;
-    return analyzeSentiment(alasan);
-  }, [alasan]);
-
   async function handleSubmit() {
     if (!user) {
       setFeedbackMessage({
@@ -235,10 +205,6 @@ export default function IzinPraktikanScreen() {
       setIsSubmitting(false);
     }
   }
-
-  const sentimentCfg = liveSentiment?.label
-    ? SENTIMENT_LABEL[liveSentiment.label]
-    : null;
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
@@ -385,41 +351,6 @@ export default function IzinPraktikanScreen() {
               <Text style={styles.charCounter}>{alasan.length}/500</Text>
             </View>
 
-            {/* 3. Kartu Pratinjau Sentimen AI (Sesuai `ajukan-izin.png`) */}
-            <View style={styles.aiCard}>
-              <AppIcon name="sparkles" size={18} color={COLORS.primary} />
-              {sentimentCfg && liveSentiment ? (
-                <View style={styles.aiResultRow}>
-                  <View
-                    style={[
-                      styles.aiPill,
-                      { backgroundColor: sentimentCfg.bg },
-                    ]}
-                  >
-                    <Text
-                      style={[styles.aiPillText, { color: sentimentCfg.text }]}
-                    >
-                      {sentimentCfg.label}
-                    </Text>
-                  </View>
-                  {normalizeConfidencePercentage(liveSentiment.confidence) !==
-                    null && (
-                    <Text style={styles.aiConfidenceText}>
-                      {normalizeConfidencePercentage(liveSentiment.confidence)}%
-                    </Text>
-                  )}
-                </View>
-              ) : alasan.trim().length > 0 ? (
-                <Text style={styles.aiPlaceholderText}>
-                  AI · Tuliskan alasan yang lebih lengkap agar dapat dianalisis
-                </Text>
-              ) : (
-                <Text style={styles.aiPlaceholderText}>
-                  AI · Sentimen alasan dianalisis otomatis
-                </Text>
-              )}
-            </View>
-
             <Pressable
               style={({ pressed }) => [
                 styles.submitBtn,
@@ -532,31 +463,6 @@ export default function IzinPraktikanScreen() {
                     >
                       {item.alasan}
                     </Text>
-
-                    {item.aiCategory && SENTIMENT_LABEL[item.aiCategory] && (
-                      <View style={styles.historyAiRow}>
-                        <View
-                          style={[
-                            styles.aiPill,
-                            {
-                              backgroundColor:
-                                SENTIMENT_LABEL[item.aiCategory].bg,
-                            },
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.aiPillText,
-                              {
-                                color: SENTIMENT_LABEL[item.aiCategory].text,
-                              },
-                            ]}
-                          >
-                            {SENTIMENT_LABEL[item.aiCategory].label}
-                          </Text>
-                        </View>
-                      </View>
-                    )}
 
                     <Text
                       style={[
@@ -679,49 +585,6 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: COLORS.textSecondary,
     marginTop: 5,
-  },
-  aiCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    marginTop: 14,
-    paddingHorizontal: 14,
-    paddingVertical: 11,
-    borderRadius: RADIUS.md,
-    borderWidth: 1,
-    borderColor: COLORS.border,
-    backgroundColor: COLORS.card,
-  },
-  aiPill: {
-    borderRadius: RADIUS.pill,
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-  },
-  aiPillText: {
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  aiResultRow: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  aiConfidenceText: {
-    fontSize: 12,
-    fontWeight: "700",
-    color: COLORS.primary,
-  },
-  historyAiRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  aiPlaceholderText: {
-    flex: 1,
-    fontSize: 12,
-    color: COLORS.textSecondary,
   },
   submitBtn: {
     backgroundColor: COLORS.primary,
