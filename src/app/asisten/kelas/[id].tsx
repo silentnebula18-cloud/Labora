@@ -32,7 +32,10 @@ import {
   updateClassInfo,
   type ClassInput,
 } from "../../../services/classService";
-import type { ScheduleInput } from "../../../services/sessionService";
+import {
+  pickFeaturedClassSession,
+  type ScheduleInput,
+} from "../../../services/sessionService";
 import type { ClassMember, ClassRecord, SessionStatus } from "../../../types";
 import { formatJam, formatTanggal } from "../../../utils/format";
 
@@ -77,6 +80,14 @@ export default function KelasDetailScreen() {
   const { sessions, createSchedule } = useSession();
 
   const [activeTab, setActiveTab] = useState<"sesi" | "praktikan">("sesi");
+  const [currentTime, setCurrentTime] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentTime(Date.now());
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   const [classData, setClassData] = useState<ClassRecord | null>(null);
   const [classLoading, setClassLoading] = useState(true);
@@ -328,8 +339,8 @@ export default function KelasDetailScreen() {
     );
   }
 
-  const nextSess =
-    classSessions.find((s) => s.status !== "closed") ?? classSessions[0];
+  const featured = pickFeaturedClassSession(classSessions, currentTime);
+  const nextSess = featured.session;
 
   return (
     <SafeAreaView style={styles.safe} edges={["top", "left", "right", "bottom"]}>
@@ -398,12 +409,24 @@ export default function KelasDetailScreen() {
             <AppIcon name="clock" size={14} color={COLORS.textSecondary} />
             <Text
               style={styles.metaText}
-              numberOfLines={1}
+              numberOfLines={2}
               ellipsizeMode="tail"
             >
-              {nextSess
-                ? `${formatTanggal(nextSess.tanggal)} · ${formatJam(nextSess.jamMulai)}–${formatJam(nextSess.jamSelesai)}`
-                : "Belum ada sesi terjadwal"}
+              {nextSess && featured.label ? (
+                <>
+                  <Text
+                    style={[
+                      styles.schedulePrefix,
+                      featured.kind === "open" && styles.schedulePrefixLive,
+                    ]}
+                  >
+                    {featured.label}
+                  </Text>
+                  {` · ${formatTanggal(nextSess.tanggal)} · ${formatJam(nextSess.jamMulai)}–${formatJam(nextSess.jamSelesai)}`}
+                </>
+              ) : (
+                "Belum ada sesi terjadwal"
+              )}
             </Text>
           </View>
 
@@ -1052,8 +1075,16 @@ const styles = StyleSheet.create({
   metaText: {
     fontSize: 12,
     color: COLORS.textSecondary,
+    lineHeight: 17,
     flex: 1,
     minWidth: 0,
+  },
+  schedulePrefix: {
+    fontWeight: "700",
+    color: COLORS.textPrimary,
+  },
+  schedulePrefixLive: {
+    color: COLORS.primary,
   },
   classActionRow: {
     flexDirection: "row",

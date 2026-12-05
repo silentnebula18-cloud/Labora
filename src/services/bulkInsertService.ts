@@ -70,7 +70,7 @@ const TEMPLATE_HEADERS: Record<BulkInsertKind, string[]> = {
   classes: [
     "mataKuliah",
     "kodeKelas",
-    "ruang",
+    "laboratorium",
     "labId",
     "gracePeriodMinutes",
     "fineAmount",
@@ -85,7 +85,7 @@ const TEMPLATE_SAMPLES: Record<BulkInsertKind, Record<string, string>[]> = {
     {
       mataKuliah: "Dasar Sistem",
       kodeKelas: "C1",
-      ruang: "Laboratorium Komputer B",
+      laboratorium: "Laboratorium Komputer B",
       labId: "",
       gracePeriodMinutes: "15",
       fineAmount: "10000",
@@ -94,7 +94,7 @@ const TEMPLATE_SAMPLES: Record<BulkInsertKind, Record<string, string>[]> = {
     {
       mataKuliah: "Dasar Sistem",
       kodeKelas: "C2",
-      ruang: "Laboratorium Komputer B",
+      laboratorium: "Laboratorium Komputer B",
       labId: "",
       gracePeriodMinutes: "15",
       fineAmount: "10000",
@@ -132,9 +132,17 @@ function buildCsv(rows: Record<string, string>[], headers: string[]): string {
 export function getBulkInsertTemplate(
   kind: BulkInsertKind,
   format: BulkTemplateFormat,
+  options?: { sampleLabName?: string },
 ): string {
   const headers = TEMPLATE_HEADERS[kind];
-  const samples = TEMPLATE_SAMPLES[kind];
+  const sampleLabName = options?.sampleLabName?.trim();
+  const samples: Record<string, string>[] =
+    kind === "classes" && sampleLabName
+      ? TEMPLATE_SAMPLES.classes.map((row) => ({
+          ...row,
+          laboratorium: sampleLabName,
+        }))
+      : TEMPLATE_SAMPLES[kind];
 
   if (format === "json") {
     const objects = samples.map((sample) => {
@@ -253,12 +261,41 @@ function resolveStatus(
   return current;
 }
 
-export function revalidateClassRow(row: BulkClassRow): BulkClassRow {
+function matchRegisteredLaboratory(
+  ruang: string,
+  labId: string,
+  laboratories: Laboratory[],
+): { lab: Laboratory | null; error: string | null } {
+  if (labId) {
+    const byId = laboratories.find((item) => item.id === labId);
+    if (byId) return { lab: byId, error: null };
+    return { lab: null, error: `Lab dengan ID "${labId}" tidak ditemukan` };
+  }
+
+  if (ruang) {
+    const normalized = ruang.trim().toLowerCase();
+    const byName = laboratories.find(
+      (item) => item.nama.trim().toLowerCase() === normalized,
+    );
+    if (byName) return { lab: byName, error: null };
+    return {
+      lab: null,
+      error: `Laboratorium "${ruang}" belum terdaftar di tab Lab`,
+    };
+  }
+
+  return { lab: null, error: "Laboratorium wajib diisi" };
+}
+
+export function revalidateClassRow(
+  row: BulkClassRow,
+  laboratories?: Laboratory[],
+): BulkClassRow {
   const errors: string[] = [];
   const mataKuliah = row.mataKuliah.trim();
   const kodeKelas = row.kodeKelas.trim().toUpperCase();
-  const ruang = row.ruang.trim();
-  const labId = row.labId.trim();
+  let ruang = row.ruang.trim();
+  let labId = row.labId.trim();
   const graceRaw = row.gracePeriodMinutes.trim();
   const fineRaw = row.fineAmount.trim();
   const assistantNimList = splitNims(row.assistantNims);
@@ -278,7 +315,15 @@ export function revalidateClassRow(row: BulkClassRow): BulkClassRow {
   }
 
   if (!ruang && !labId) {
-    errors.push("Ruang atau labId wajib diisi");
+    errors.push("Laboratorium wajib diisi");
+  } else if (laboratories) {
+    const match = matchRegisteredLaboratory(ruang, labId, laboratories);
+    if (match.lab) {
+      labId = match.lab.id;
+      ruang = match.lab.nama.trim();
+    } else if (match.error) {
+      errors.push(match.error);
+    }
   }
 
   if (graceRaw) {
@@ -371,6 +416,7 @@ export function parseBulkInsertText(
   kind: BulkInsertKind,
   format: BulkTemplateFormat,
   text: string,
+  options?: { laboratories?: Laboratory[] },
 ): BulkParsedData {
   const warnings: string[] = [];
   const trimmed = text.trim();
@@ -437,7 +483,7 @@ export function parseBulkInsertText(
         id: `row-${index + 1}`,
         mataKuliah: record.matakuliah ?? "",
         kodeKelas: record.kodekelas ?? "",
-        ruang: record.ruang ?? "",
+        ruang: record.laboratorium || record.ruang || "",
         labId: record.labid ?? "",
         gracePeriodMinutes: record.graceperiodminutes ?? "15",
         fineAmount: record.fineamount ?? "10000",
@@ -445,7 +491,7 @@ export function parseBulkInsertText(
         status: "pending",
         errors: [],
       };
-      return revalidateClassRow(base);
+      return revalidateClassRow(base, options?.laboratories);
     });
     return { kind, rows, warnings };
   }
@@ -510,23 +556,21 @@ export async function commitBulkClasses(
   if (accepted.length === 0) return result;
 
   const cache = new Map<string, UserLookup | null>();
-  const labMap = new Map(
-    (options.laboratories ?? []).map((lab) => [lab.id, lab]),
-  );
+  const laboratories = options.laboratories ?? [];
 
   const prepared: {
     rowId: string;
     mataKuliah: string;
     kodeKelas: string;
     ruang: string;
-    labId: string | null;
+    labId: string;
     gracePeriodMinutes: number;
     fineAmount: number;
     assistants: string[];
   }[] = [];
 
   for (const row of accepted) {
-    const validated = revalidateClassRow(row);
+    const validated = revalidateClassRow(row, laboratories);
     if (validated.errors.length > 0) {
       result.failed += 1;
       result.errors.push({
@@ -536,30 +580,22 @@ export async function commitBulkClasses(
       continue;
     }
 
-    let ruang = validated.ruang;
-    let labId: string | null = validated.labId || null;
-
-    if (labId) {
-      const lab = labMap.get(labId);
-      if (!lab) {
-        result.failed += 1;
-        result.errors.push({
-          rowId: row.id,
-          message: `Lab dengan ID "${labId}" tidak ditemukan`,
-        });
-        continue;
-      }
-      if (!ruang) ruang = lab.nama;
-    }
-
-    if (!ruang) {
+    const labMatch = matchRegisteredLaboratory(
+      validated.ruang,
+      validated.labId,
+      laboratories,
+    );
+    if (!labMatch.lab) {
       result.failed += 1;
       result.errors.push({
         rowId: row.id,
-        message: "Nama ruang laboratorium wajib diisi",
+        message: labMatch.error || "Laboratorium wajib dipilih dari daftar Lab",
       });
       continue;
     }
+
+    const ruang = labMatch.lab.nama.trim();
+    const labId = labMatch.lab.id;
 
     const assistantUids: string[] = [];
     let assistantError: string | null = null;

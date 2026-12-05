@@ -992,6 +992,54 @@ export function isScheduleExpired(
   }
 }
 
+export interface FeaturedClassSessionResult {
+  session: SessionWithMeta | null;
+  kind: "open" | "upcoming" | "latest" | null;
+  label: "Berlangsung" | "Berikutnya" | "Terakhir" | null;
+}
+
+/**
+ * Pilih 1 sesi ringkasan untuk kartu kelas tanpa mengubah urutan array asal:
+ * 1. Sesi `open` yang belum melewati `jamSelesai` ("Berlangsung")
+ * 2. Sesi `scheduled` terdekat yang belum melewati `jamSelesai` ("Berikutnya")
+ * 3. Fallback sesi paling terbaru/terakhir di kelas ("Terakhir")
+ */
+export function pickFeaturedClassSession(
+  classSessions: SessionWithMeta[],
+  currentEpoch: number = Date.now(),
+): FeaturedClassSessionResult {
+  if (classSessions.length === 0) {
+    return { session: null, kind: null, label: null };
+  }
+
+  const asc = [...classSessions].sort(byJadwalAsc);
+
+  const openSession = asc.find(
+    (s) =>
+      s.status === "open" &&
+      !isScheduleExpired(s.tanggal, s.jamSelesai, currentEpoch),
+  );
+  if (openSession) {
+    return { session: openSession, kind: "open", label: "Berlangsung" };
+  }
+
+  const nextScheduled = asc.find(
+    (s) =>
+      s.status === "scheduled" &&
+      !isScheduleExpired(s.tanggal, s.jamSelesai, currentEpoch),
+  );
+  if (nextScheduled) {
+    return { session: nextScheduled, kind: "upcoming", label: "Berikutnya" };
+  }
+
+  const latest = asc[asc.length - 1] ?? null;
+  return {
+    session: latest,
+    kind: latest ? "latest" : null,
+    label: latest ? "Terakhir" : null,
+  };
+}
+
 /**
  * Tutup sesi praktikum (`status = "closed"`).
  * closedBy default adalah "system" jika ditutup otomatis oleh sistem, atau UID asisten jika manual.

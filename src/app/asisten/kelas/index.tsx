@@ -25,6 +25,7 @@ import {
   subscribeAssistantClasses,
   subscribeClassMembers,
 } from "../../../services/classService";
+import { pickFeaturedClassSession } from "../../../services/sessionService";
 import type { ClassRecord } from "../../../types";
 import { formatJam, formatTanggal, formatTanggalHari } from "../../../utils/format";
 
@@ -52,6 +53,14 @@ export default function KelolaKelasScreen({
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [currentTime, setCurrentTime] = useState(() => Date.now());
+
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentTime(Date.now());
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   useEffect(() => {
     if (!user) return;
@@ -195,9 +204,10 @@ export default function KelolaKelasScreen({
         {!loading &&
           filteredClasses.map((item) => {
             const classSessions = sessions.filter((s) => s.classId === item.id);
-            const activeOrNext =
-              classSessions.find((s) => s.status !== "closed") ??
-              classSessions[0];
+            const featured = pickFeaturedClassSession(
+              classSessions,
+              currentTime,
+            );
             const memberCount =
               typeof memberCounts[item.id] === "number"
                 ? Math.max(memberCounts[item.id], item.memberIds?.length ?? 0)
@@ -262,16 +272,28 @@ export default function KelolaKelasScreen({
 
                 <Text
                   style={styles.metaItemText}
-                  numberOfLines={1}
+                  numberOfLines={2}
                   ellipsizeMode="tail"
                 >
-                  {activeOrNext
-                    ? `${formatHariJam(
-                        activeOrNext.tanggal,
-                        activeOrNext.jamMulai,
-                        activeOrNext.jamSelesai,
-                      )} · ${activeOrNext.ruang}`
-                    : "Belum ada sesi terjadwal"}
+                  {featured.session && featured.label ? (
+                    <>
+                      <Text
+                        style={[
+                          styles.schedulePrefix,
+                          featured.kind === "open" && styles.schedulePrefixLive,
+                        ]}
+                      >
+                        {featured.label}
+                      </Text>
+                      {` · ${formatHariJam(
+                        featured.session.tanggal,
+                        featured.session.jamMulai,
+                        featured.session.jamSelesai,
+                      )} · ${featured.session.ruang}`}
+                    </>
+                  ) : (
+                    "Belum ada sesi terjadwal"
+                  )}
                 </Text>
 
                 {/* Footer Kartu + Tombol Lihat Detail */}
@@ -517,6 +539,14 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "400",
     color: COLORS.textSecondary,
+    lineHeight: 17,
+  },
+  schedulePrefix: {
+    fontWeight: "700",
+    color: COLORS.textPrimary,
+  },
+  schedulePrefixLive: {
+    color: COLORS.primary,
   },
   cardBottomRow: {
     flexDirection: "row",

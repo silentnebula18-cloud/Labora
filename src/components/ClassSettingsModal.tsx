@@ -41,7 +41,7 @@ interface ClassSettingsModalProps {
 interface FieldErrors {
   mataKuliah?: string;
   kodeKelas?: string;
-  ruang?: string;
+  labId?: string;
   gracePeriodMinutes?: string;
   fineAmount?: string;
 }
@@ -69,8 +69,17 @@ function ClassSettingsFormInner({
     initialValues?.mataKuliah ?? "",
   );
   const [kodeKelas, setKodeKelas] = useState(initialValues?.kodeKelas ?? "");
-  const [labId, setLabId] = useState(initialValues?.labId ?? "");
-  const [ruang, setRuang] = useState(initialValues?.ruang ?? "");
+  const [labId, setLabId] = useState(() => {
+    if (initialValues?.labId) return initialValues.labId;
+    const initialRuang = initialValues?.ruang?.trim().toLowerCase();
+    if (initialRuang) {
+      const matched = laboratories.find(
+        (lab) => lab.nama.trim().toLowerCase() === initialRuang,
+      );
+      if (matched) return matched.id;
+    }
+    return "";
+  });
   const [gracePeriodMinutes, setGracePeriodMinutes] = useState(
     initialValues?.gracePeriodMinutes ?? "15",
   );
@@ -80,19 +89,13 @@ function ClassSettingsFormInner({
   const [errors, setErrors] = useState<FieldErrors>({});
 
   const labOptions = useMemo<DropdownOption[]>(
-    () => [
-      {
-        value: "",
-        label: "Tanpa lab",
-        subtitle: "Isi nama ruang secara manual",
-      },
-      ...laboratories.map((lab) => ({
+    () =>
+      laboratories.map((lab) => ({
         value: lab.id,
         label: lab.nama,
         subtitle: lab.alamat,
         badge: lab.aktif ? "Aktif" : "Nonaktif",
       })),
-    ],
     [laboratories],
   );
 
@@ -102,6 +105,7 @@ function ClassSettingsFormInner({
     const nextErrors: FieldErrors = {};
     const grace = Number(gracePeriodMinutes.trim());
     const fine = Number(fineAmount.trim());
+    const selectedLab = laboratories.find((item) => item.id === labId);
 
     if (!mataKuliah.trim()) {
       nextErrors.mataKuliah = "Mata kuliah wajib diisi";
@@ -109,8 +113,8 @@ function ClassSettingsFormInner({
     if (!kodeKelas.trim() || !isClassCode(kodeKelas)) {
       nextErrors.kodeKelas = `Kode kelas harus salah satu: ${CLASS_CODES.join(", ")}`;
     }
-    if (!labId && !ruang.trim()) {
-      nextErrors.ruang = "Pilih laboratorium atau isi nama ruang";
+    if (!labId || !selectedLab) {
+      nextErrors.labId = "Laboratorium wajib dipilih";
     }
     if (
       !Number.isFinite(grace) ||
@@ -128,13 +132,13 @@ function ClassSettingsFormInner({
     }
 
     setErrors(nextErrors);
-    if (Object.keys(nextErrors).length > 0) return;
+    if (Object.keys(nextErrors).length > 0 || !selectedLab) return;
 
     onSubmit({
       mataKuliah: mataKuliah.trim(),
       kodeKelas: kodeKelas.trim().toUpperCase(),
-      labId,
-      ruang: ruang.trim(),
+      labId: selectedLab.id,
+      ruang: selectedLab.nama.trim(),
       gracePeriodMinutes: String(Math.floor(grace)),
       fineAmount: String(Math.floor(fine)),
     });
@@ -203,44 +207,23 @@ function ClassSettingsFormInner({
         </View>
 
         <View style={styles.fieldGroup}>
-          <Text style={styles.label}>Laboratorium</Text>
+          <Text style={styles.label}>
+            Laboratorium <Text style={styles.req}>*</Text>
+          </Text>
           <SelectDropdown
             value={labId}
             options={labOptions}
             onChange={(selected) => {
               setLabId(selected);
-              const lab = laboratories.find((item) => item.id === selected);
-              if (lab) setRuang(lab.nama);
-              setErrors((prev) => ({ ...prev, ruang: undefined }));
+              setErrors((prev) => ({ ...prev, labId: undefined }));
             }}
             placeholder="Pilih laboratorium"
+            emptyText="Belum ada laboratorium. Tambahkan laboratorium terlebih dahulu."
             disabled={submitting}
-            hasError={!!errors.ruang}
+            hasError={!!errors.labId}
           />
-        </View>
-
-        <View style={styles.fieldGroup}>
-          <Text style={styles.label}>
-            Nama ruang <Text style={styles.req}>*</Text>
-          </Text>
-          <TextInput
-            style={[styles.input, errors.ruang && styles.inputError]}
-            value={ruang}
-            onChangeText={(text) => {
-              setRuang(text);
-              setErrors((prev) => ({ ...prev, ruang: undefined }));
-            }}
-            placeholder="Contoh: Laboratorium Komputer B"
-            placeholderTextColor={COLORS.textMuted}
-            selectionColor={COLORS.primary}
-            editable={!submitting}
-          />
-          {errors.ruang ? (
-            <Text style={styles.errorText}>{errors.ruang}</Text>
-          ) : (
-            <Text style={styles.hintText}>
-              Nama ruang harus sama dengan ruang pada jadwal praktikum.
-            </Text>
+          {errors.labId && (
+            <Text style={styles.errorText}>{errors.labId}</Text>
           )}
         </View>
 
@@ -433,12 +416,6 @@ const styles = StyleSheet.create({
     fontSize: 11.5,
     color: COLORS.dangerText,
     marginTop: 4,
-  },
-  hintText: {
-    fontSize: 11.5,
-    color: COLORS.textSecondary,
-    marginTop: 4,
-    lineHeight: 16,
   },
   row: {
     flexDirection: "row",
